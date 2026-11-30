@@ -412,6 +412,30 @@ replace the fresh invocation or bypass reporting. The runner supplies `--no-shar
 overrides config `outputPath`. Keep cases, expected outcomes, rubrics and thresholds
 in checked-in native resources; this interface adds no selection or scoring DSL.
 
+### Select one case by ID
+
+Give each test a unique `metadata.caseId`, such as `sample/one`. Pass the ID as a
+single native metadata filter rather than copying the case to a temporary file:
+
+```yaml
+args-json: '["--filter-metadata", "caseId=sample/one", "--repeat", "1"]'
+```
+
+This selects matching cases, not necessarily one execution. Commas in a value
+mean OR, duplicate IDs can match more than one case, and multiple prompts or
+providers can produce more than one row. If a live run is approved for exactly
+one execution, validate the ID and its uniqueness before starting (a simple
+ID alphabet without commas or backslashes avoids filter syntax), and use a
+config with one prompt, one provider and one repeat. A report check happens too
+late to prevent calls. The Action passes selection options to Promptfoo; spend
+approval and provider-specific receipts are the caller's responsibility.
+
+If a later GitHub Actions step needs to record a verdict even when the eval
+fails, give the Action step an `id` and use `if: always()` on the recorder.
+Read the Action's `result-path` output only when it is present and nonempty:
+a failed evaluation may not produce a native report. Keep native reports in
+approved storage; they can contain raw inputs and answers.
+
 ## Gates, outputs and private storage
 
 The step fails for a native assertion-failure exit, any other native nonzero exit,
