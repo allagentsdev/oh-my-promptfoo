@@ -524,6 +524,33 @@ test("Markdown test details distinguish cached input, unknown counts, and explic
   assert.ok(details.includes("| Grader | 65 | 50 | 20 | 0 | 15 | 1 | $0.0030 |"));
 });
 
+test("grader breakdown fills missing counts only for explicit zero usage", () => {
+  const tokensUsed = { total: 0, numRequests: 0, cost: 0 };
+  const grade = (component: Record<string, unknown>) =>
+    row({
+      gradingResult: {
+        pass: true,
+        score: 1,
+        componentResults: [{ ...assertion(), assertion: { type: "javascript" }, ...component }],
+      },
+    });
+  const details = renderSummary(
+    summarizeEvaluation(
+      document([
+        grade({ tokensUsed }),
+        grade({ tokensUsed: { total: 0, numRequests: 0 } }),
+        grade({ tokensUsed, metadata: { copilotPromptCache: { write: 5 } } }),
+      ]),
+    ),
+  ).split("### Test details")[1];
+  const graderRows = details.split("\n").filter((line) => line.startsWith("| Grader |"));
+  assert.deepEqual(graderRows, [
+    "| Grader | 0 | 0 | 0 | 0 | 0 | 0 | $0.0000 |",
+    "| Grader | 0 | unknown | unknown | unknown | unknown | 0 | unknown |",
+    "| Grader | 0 | unknown | unknown | 5 | unknown | 0 | $0.0000 |",
+  ]);
+});
+
 test("public case IDs label numbered links while private reports omit them", () => {
   const input = document([
     row({
