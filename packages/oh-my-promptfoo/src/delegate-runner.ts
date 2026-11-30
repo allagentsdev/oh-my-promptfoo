@@ -491,7 +491,7 @@ async function runCopilot(frame: CallFrame, signal: AbortSignal): Promise<JsonOb
   );
   const sdk = await import(pathToFileURL(resolvePeer(frame.basePath, "@github/copilot-sdk")).href);
   if (typeof sdk.CopilotClient !== "function")
-    throw new Error("Install the supported @github/copilot-sdk@1.0.30 peer");
+    throw new Error("Install the supported @github/copilot-sdk@1.0.34 peer");
   const skillDirectories = frame.readOnly ? [] : workspaceSkillDirectories(frame.workingDir);
   const allowedRead = frame.readOnly
     ? await graderReadScope(frame.workingDir, frame.readOnly.sourceRoots)
@@ -973,7 +973,7 @@ async function runCopilot(frame: CallFrame, signal: AbortSignal): Promise<JsonOb
         ? { copilotPromptCache }
         : {}),
       copilot: {
-        sdkVersion: "1.0.30",
+        sdkVersion: "1.0.34",
         skillSupport: true,
         accounting,
         premiumRequestUsage: {
