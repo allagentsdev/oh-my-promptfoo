@@ -66,11 +66,11 @@ Host and worker API roles differ. The host protocol bundles `@opentelemetry/api-
 
 ### Reviewed security overrides
 
-The optional SDK peers are Copilot `1.0.30` (bundled CLI `1.0.108`) and Pi `1.5.0`. The [Copilot update](https://github.com/github/copilot-sdk/compare/v1.0.28...v1.0.30) retains the adapter's client/session, permission, event, skill and usage APIs. The [Pi update](https://github.com/earendil-works/pi/compare/v1.4.0...v1.5.0) retains the consumed session, model-runtime, resource-loader and tool APIs; its schema validation changes are exercised through the real SDK fixtures. Both Node floors remain below this package's `22.22.0` floor. Keep public peer pins, runtime checks, installed-consumer fixtures and the parent-scoped security overrides aligned when updating them. Compatibility checks include real Pi requests against a loopback model, real Copilot conversations and packed npm/pnpm consumers.
+The optional SDK peers are Copilot `1.0.34` (bundled CLI `1.0.112`) and Pi `1.5.2`. Both Node floors remain below this package’s `22.22.0` floor. Keep public peer pins, runtime checks, installed-consumer fixtures and the parent-scoped security overrides aligned when updating them. Compatibility checks include real Pi requests against a loopback model, real Copilot conversations and packed npm/pnpm consumers.
 
 An exact-version rejection stops before SDK behavior is exercised. Align the reviewed peer versions, runtime checks and consumer fixtures, then run the real SDK checks before judging whether an API adaptation is needed.
 
-Copilot `1.0.30` declares patched Zod `4.6.7`, and Pi `1.5.0` declares patched Undici `8.12.3`, so their older parent-specific security overrides have been removed. The SDK dependency regressions still exercise those actual resolved implementations.
+Copilot `1.0.34` declares patched Zod `4.6.7`, and Pi `1.5.2` declares patched Undici `8.12.3`, so their older parent-specific security overrides have been removed. The SDK dependency regressions still exercise those actual resolved implementations.
 
 The private development workspace uses stock Promptfoo `0.125.1` and reviewed root overrides while upstream dependency pins or ranges block the fixes. The public peer range also accepts `0.125.x`; packed Promptfoo E2E uses `0.125.1`:
 
