@@ -414,27 +414,26 @@ in checked-in native resources; this interface adds no selection or scoring DSL.
 
 ### Select one case by ID
 
-Give each test a unique `metadata.caseId`, such as `sample/one`. Pass the ID as a
-single native metadata filter rather than copying the case to a temporary file:
+To run one case from a dataset, give it a unique `metadata.caseId`, such as
+`sample/one`, and pass that ID to Promptfoo. You don't need a temporary case file:
 
 ```yaml
 args-json: '["--filter-metadata", "caseId=sample/one", "--repeat", "1"]'
 ```
 
-This selects matching cases, not necessarily one execution. Commas in a value
-mean OR, duplicate IDs can match more than one case, and multiple prompts or
-providers can produce more than one row. If a live run is approved for exactly
-one execution, validate the ID and its uniqueness before starting (a simple
-ID alphabet without commas or backslashes avoids filter syntax), and use a
-config with one prompt, one provider and one repeat. A report check happens too
-late to prevent calls. The Action passes selection options to Promptfoo; spend
-approval and provider-specific receipts are the caller's responsibility.
+A filter can match more than one case: Promptfoo treats commas as OR, and two
+cases can have the same ID. Even one case can produce several rows if you run
+multiple prompts or providers. If you have approval for exactly one execution,
+check before the run that the ID has no commas or backslashes and matches
+exactly one case. Use one prompt, one provider, and `--repeat 1`. Checking the
+report afterward can't prevent extra calls. The Action passes the filter through
+to Promptfoo; you still own spend approval and any receipts your provider needs.
 
-If a later GitHub Actions step needs to record a verdict even when the eval
-fails, give the Action step an `id` and use `if: always()` on the recorder.
-Read the Action's `result-path` output only when it is present and nonempty:
-a failed evaluation may not produce a native report. Keep native reports in
-approved storage; they can contain raw inputs and answers.
+To record a verdict even when the eval fails, give the eval step an `id` and
+add `if: always()` to the step that records the verdict. Check that the eval
+step's `result-path` output is nonempty before reading it: not every failure
+leaves a report. Keep reports in approved storage because they can contain raw
+inputs and answers.
 
 ## Gates, outputs and private storage
 
