@@ -230,6 +230,15 @@ function assertionStatus(component: Record<string, any>): Outcome {
   return component.pass ? "pass" : "fail";
 }
 
+const zeroGraderUsage: Usage = {
+  total: 0,
+  prompt: 0,
+  completion: 0,
+  cached: 0,
+  requests: 0,
+  promptCache: { read: 0, write: 0 },
+};
+
 function graderMeasurements(grade: unknown, failed: boolean): { cost: ResultCost; usage: Usage } {
   const value = record(grade);
   // Do not treat the zero tokens substituted after a failed judge as a free call.
@@ -261,6 +270,20 @@ function graderMeasurements(grade: unknown, failed: boolean): { cost: ResultCost
           )
             ? undefined
             : component.tokensUsed;
+        const promptCache = readPromptCache(metadata);
+        const explicitZeroUsage =
+          metadata.cachedResponse !== true &&
+          tokens.total === 0 &&
+          tokens.numRequests === 0 &&
+          tokens.cost === 0 &&
+          [
+            tokens.prompt,
+            tokens.completion,
+            tokens.cached,
+            record(tokens.completionDetails).cacheCreationInputTokens,
+            promptCache?.read,
+            promptCache?.write,
+          ].every((value) => value === undefined || value === 0);
         return [
           {
             cost: responseCost(
@@ -269,7 +292,7 @@ function graderMeasurements(grade: unknown, failed: boolean): { cost: ResultCost
                 ? judge.slice(8)
                 : metadata.model,
             ),
-            usage: { ...usage(tokenUsage), promptCache: readPromptCache(metadata) },
+            usage: explicitZeroUsage ? zeroGraderUsage : { ...usage(tokenUsage), promptCache },
           },
         ];
       }
@@ -281,10 +304,7 @@ function graderMeasurements(grade: unknown, failed: boolean): { cost: ResultCost
         ? [
             {
               cost: responseCost({ cost: 0 }, undefined),
-              usage: {
-                ...usage({ total: 0, prompt: 0, completion: 0, cached: 0, numRequests: 0 }),
-                promptCache: { read: 0, write: 0 },
-              },
+              usage: zeroGraderUsage,
             },
           ]
         : [{ cost: unknownCost("not-reported"), usage: usage(undefined) }];
