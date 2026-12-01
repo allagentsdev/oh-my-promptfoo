@@ -596,12 +596,12 @@ export function renderSummary(report: EvaluationReport): string {
     `| Total candidate time (sum of rows) | ${time(report.totals.latencyMs)} |`,
     `| Candidate usage | ${usageSummary(report.totals.candidateUsage)} |`,
     `| Grader usage | ${usageSummary(report.totals.graderUsage)} |`,
-    `| Candidate cost | ${money(report.totals.candidateCost)} |`,
-    `| Grader cost | ${money(report.totals.graderCost)} |`,
+    `| Candidate cost (USD) | ${money(report.totals.candidateCost)} |`,
+    `| Grader cost (USD) | ${money(report.totals.graderCost)} |`,
     "",
     "### Results",
     "",
-    "| Test | Latency | Tokens | Cost | Status | Assertions passed | Score vs threshold |",
+    "| Test | Latency | Tokens | Cost (USD) | Status | Assertions passed | Score vs threshold |",
     "| --- | ---: | ---: | ---: | --- | ---: | ---: |",
   ];
   let bytes = Buffer.byteLength(lines.join("\n"));
@@ -640,7 +640,7 @@ export function renderSummary(report: EvaluationReport): string {
       "",
       `Score: **${score(item.score)}** · Candidate time: **${time(item.latencyMs)}**`,
       "",
-      "| Role | Total tokens | Input | Cache read | Cache write | Output | Requests | Cost |",
+      "| Role | Total tokens | Input | Cache read | Cache write | Output | Requests | Cost (USD) |",
       "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
       usageRow("Candidate", item.candidateUsage, item.candidateCost),
       usageRow("Grader", item.graderUsage, item.graderCost),
@@ -708,14 +708,14 @@ export function renderConsoleSummary(report: EvaluationReport): string {
       : []),
     `${consoleLabel(report.suite?.title ?? "Promptfoo evaluation")} · ${report.status.toUpperCase()}`,
     `Tests: ${report.cases.length}; passed: ${report.counts.pass}; failed: ${report.counts.fail}; errors: ${report.counts.error}; unknown outcomes: ${report.counts.unknown}`,
-    `Candidate: ${usageSummary(report.totals.candidateUsage)}; cost: ${money(report.totals.candidateCost)}; total candidate time: ${time(report.totals.latencyMs)}`,
-    `Grader: ${usageSummary(report.totals.graderUsage)}; cost: ${money(report.totals.graderCost)}`,
+    `Candidate: ${usageSummary(report.totals.candidateUsage)}; cost (USD): ${money(report.totals.candidateCost)}; total candidate time: ${time(report.totals.latencyMs)}`,
+    `Grader: ${usageSummary(report.totals.graderUsage)}; cost (USD): ${money(report.totals.graderCost)}`,
   ];
   for (const item of report.cases) {
     const notes = measurementNotes(item);
     lines.push(
       `Test ${item.row}${item.label ? ` · ${consoleLabel(item.label)}` : ""}${item.candidate ? ` (${consoleLabel(item.candidate)})` : ""} · ${item.status.toUpperCase()} · ${time(item.latencyMs)} · score ${score(item.score)}${item.threshold === undefined ? "" : ` / threshold ${score(item.threshold)}`}`,
-      `  Candidate: ${number(item.candidateUsage.total)} tokens; ${number(item.candidateUsage.requests)} requests; ${money(item.candidateCost)}. Grader: ${number(item.graderUsage.total)} tokens; ${number(item.graderUsage.requests)} requests; ${money(item.graderCost)}.`,
+      `  Candidate: ${number(item.candidateUsage.total)} tokens; ${number(item.candidateUsage.requests)} requests; cost (USD): ${money(item.candidateCost)}. Grader: ${number(item.graderUsage.total)} tokens; ${number(item.graderUsage.requests)} requests; cost (USD): ${money(item.graderCost)}.`,
       ...(notes ? [`  ${notes}.`] : []),
       ...(item.namedScores ?? []).map(({ name, value }) => `  ${consoleLabel(name)}: ${value}`),
     );
