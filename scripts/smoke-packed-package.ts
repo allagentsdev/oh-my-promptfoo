@@ -479,7 +479,7 @@ for(const provider of [judge,{text:judge},fallback])await assert.rejects(grade(p
     if (
       !localEvaluation.includes("Completed 1 · native test") ||
       !localEvaluation.includes("Test 4") ||
-      !localEvaluation.includes("Grader: 0 tokens · 0 requests; cost: $0.00")
+      !localEvaluation.includes("Grader: 0 tokens · 0 requests; cost (USD): $0.00")
     )
       throw new Error(
         "Installed local CLI did not emit live progress and sanitized final accounting",
