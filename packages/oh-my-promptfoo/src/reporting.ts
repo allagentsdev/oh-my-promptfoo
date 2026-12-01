@@ -551,6 +551,9 @@ function renderTimings(timings: RunTimings, replayed = false): string {
   return `<details><summary>${replayed ? "Replay timing" : "Run timing"}</summary>\n\n| Phase | Duration |\n| --- | ---: |\n${rows.map(([name, value]) => `| ${name} | ${formats.time(value as number | null)} |`).join("\n")}\n\nDurations overlap; workspace time is included in evaluation. They must not be added together.\n\n</details>\n`;
 }
 
+const missingPackageMessage =
+  "Promptfoo could not resolve a package extension before scoring. Install the package in a location searched from the suite configuration directory. The private native log contains the package reference and the directories searched.";
+
 /** Render only normalized outcomes and explicitly public, redacted labels. */
 export function renderSummary(report: EvaluationReport): string {
   const { number, score, time, money, escapeMarkup, badge, usageSummary } = formats;
@@ -584,6 +587,7 @@ export function renderSummary(report: EvaluationReport): string {
           "",
         ]
       : []),
+    ...(report.issues.includes("package-not-found") ? [missingPackageMessage, ""] : []),
     "| Metric | Value |",
     "| --- | --- |",
     ...(sharedCandidate ? [`| Candidate | ${escapeMarkup(candidate)} |`] : []),
@@ -728,6 +732,7 @@ export function renderConsoleSummary(report: EvaluationReport): string {
       );
     });
   }
+  if (report.issues.includes("package-not-found")) lines.push(missingPackageMessage);
   if (report.issues.length)
     lines.push("Result coverage or execution is incomplete; inspect retained private diagnostics.");
   lines.push("Unknown means unmeasured or incomplete; ~ marks a token-price estimate.");

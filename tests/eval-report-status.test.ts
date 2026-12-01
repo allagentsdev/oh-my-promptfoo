@@ -88,3 +88,30 @@ test("current external reporting preserves process failures, native tolerance an
     await rm(directory, { recursive: true, force: true });
   }
 }, 120_000);
+
+test("missing package extensions get an actionable summary without exposing private diagnostics", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "omp missing package "));
+  try {
+    const packageName = "@private-ci-example/missing-provider";
+    const config = join(directory, "promptfooconfig.yaml");
+    await writeFile(
+      config,
+      `prompts: [hello]\nproviders: ['package:${packageName}:Provider']\ntests:\n  - assert: [{type: equals, value: hello}]\n`,
+    );
+    const run = await runEvaluation({
+      config,
+      workingDirectory: directory,
+      outputDirectory: "results",
+    });
+    assert.equal(run.report.status, "error");
+    assert.equal(run.report.cases.length, 0);
+    assert.ok(run.report.issues.includes("package-not-found"));
+    const summary = await readFile(run.summaryPath, "utf8");
+    assert.match(summary, /could not resolve a package extension before scoring/);
+    assert.ok(!summary.includes(packageName) && !summary.includes(directory));
+    const log = await readFile(run.logPath, "utf8");
+    assert.ok(log.includes(packageName) && log.includes(directory));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 30_000);
