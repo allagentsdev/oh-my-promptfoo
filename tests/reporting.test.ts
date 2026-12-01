@@ -88,7 +88,7 @@ test("console and Markdown show authored score thresholds without overriding nat
   assert.ok(markdown.includes("✅ PASS | 1 / 1 | 100% / — |"));
   assert.ok(consoleText.includes("Test 1 · A required check"));
   assert.ok(consoleText.includes("FAIL · 10 ms · score 95% / threshold 90%"));
-  assert.ok(consoleText.includes("Candidate: unknown; cost: unknown"));
+  assert.ok(consoleText.includes("Candidate: unknown; cost (USD): unknown"));
   assert.ok(
     !consoleText.includes("PRIVATE_ANSWER") && !consoleText.includes("PRIVATE_GRADER_REASON"),
   );
@@ -514,7 +514,7 @@ test("Markdown test details distinguish cached input, unknown counts, and explic
   );
   assert.ok(
     details.includes(
-      "| Role | Total tokens | Input | Cache read | Cache write | Output | Requests | Cost |",
+      "| Role | Total tokens | Input | Cache read | Cache write | Output | Requests | Cost (USD) |",
     ),
   );
   assert.ok(details.includes("| Candidate | 110 | 100 | 40 | 30 | 10 | 1 | $0.0020 |"));
@@ -609,7 +609,9 @@ test("Evals titles reports and result numbers match the table and details", () =
   assert.ok(renderConsoleSummary(report).startsWith("Repository skill regression · PASS"));
   assert.ok(!markdown.includes("Test 2."));
   assert.ok(markdown.includes("| Candidate | Free candidate |"));
-  assert.ok(markdown.includes("| Test | Latency | Tokens | Cost | Status | Assertions passed |"));
+  assert.ok(
+    markdown.includes("| Test | Latency | Tokens | Cost (USD) | Status | Assertions passed |"),
+  );
   assert.ok(
     markdown.includes("| Test 6 · Repository task 6 | 10 ms | unknown | unknown | ✅ PASS |"),
   );

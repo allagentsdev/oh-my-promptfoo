@@ -586,7 +586,7 @@ test("the public CLI sets outputs on native assertion failure and publishes only
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stdout, /Completed 1 · native test 1, column 1 · FAIL/);
     assert.match(result.stdout, /Test 1 · Reject a wrong answer · FAIL/);
-    assert.match(result.stdout, /Grader: 0 tokens · 0 requests; cost: \$0\.00/);
+    assert.match(result.stdout, /Grader: 0 tokens · 0 requests; cost \(USD\): \$0\.00/);
     assert.ok(!result.stdout.includes("PRIVATE_") && !result.stderr.includes("PRIVATE_"));
     const values: Record<string, string> = {};
     const lines = (await readFile(outputs, "utf8")).trim().split("\n");
@@ -671,7 +671,7 @@ test.each([
         assert.equal(graderUsage.requests, explicit ? 0 : null);
       }
       const summary = await readFile(run.summaryPath, "utf8");
-      assert.ok(summary.includes(`| Grader cost | ${explicit ? "$0.0000" : "unknown"} |`));
+      assert.ok(summary.includes(`| Grader cost (USD) | ${explicit ? "$0.0000" : "unknown"} |`));
       assert.ok(
         summary.includes(`| Grader usage | ${explicit ? "0 tokens · 0 requests" : "unknown"} |`),
       );
