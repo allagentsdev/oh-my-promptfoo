@@ -412,6 +412,32 @@ replace the fresh invocation or bypass reporting. The runner supplies `--no-shar
 overrides config `outputPath`. Keep cases, expected outcomes, rubrics and thresholds
 in checked-in native resources; this interface adds no selection or scoring DSL.
 
+### Filter cases by ID
+
+To select a case from a dataset, give it a `metadata.caseId`, such as
+`sample/one`, and pass that ID to Promptfoo:
+
+```yaml
+args-json: '["--filter-metadata", "caseId=sample/one", "--repeat", "1"]'
+```
+
+Promptfoo 0.125.1 matches an ID by substring, so `sample/one` also matches
+`sample/one-more`. Unescaped commas separate alternatives. Scenario tests
+can run outside this filter.
+
+Before a live run approved for one evaluation row, use a suite without scenarios
+and check that the filter matches exactly one resolved test. Use one prompt and
+one provider. Check that the test's effective `options.repeat` is unset or 1,
+since it can override `--repeat 1`. Verify that the resolved variables produce
+one combination, or disable expansion with `options.disableVarExpansion` if the
+provider expects the original values. One evaluation row can still incur extra
+calls from retries or model-graded assertions.
+
+To record a verdict even when the eval fails, give the eval step an `id` and
+add `if: always()` to the step that records the verdict. Read the native JSON
+at `result-path` only when `results-available` is `'true'`. Keep native reports in
+approved storage because they can contain raw inputs and answers.
+
 ## Gates, outputs and private storage
 
 The step fails for a native assertion-failure exit, any other native nonzero exit,
