@@ -412,28 +412,31 @@ replace the fresh invocation or bypass reporting. The runner supplies `--no-shar
 overrides config `outputPath`. Keep cases, expected outcomes, rubrics and thresholds
 in checked-in native resources; this interface adds no selection or scoring DSL.
 
-### Select one case by ID
+### Filter cases by ID
 
-To run one case from a dataset, give it a unique `metadata.caseId`, such as
-`sample/one`, and pass that ID to Promptfoo. You don't need a temporary case file:
+To select a case from a dataset, give it a `metadata.caseId`, such as
+`sample/one`, and pass that ID to Promptfoo:
 
 ```yaml
 args-json: '["--filter-metadata", "caseId=sample/one", "--repeat", "1"]'
 ```
 
-A filter can match more than one case: Promptfoo treats commas as OR, and two
-cases can have the same ID. Even one case can produce several rows if you run
-multiple prompts or providers. If you have approval for exactly one execution,
-check before the run that the ID has no commas or backslashes and matches
-exactly one case. Use one prompt, one provider, and `--repeat 1`. Checking the
-report afterward can't prevent extra calls. The Action passes the filter through
-to Promptfoo; you still own spend approval and any receipts your provider needs.
+Promptfoo 0.125.1 matches an ID by substring, so `sample/one` also matches
+`sample/one-more`. Unescaped commas separate alternatives. Scenario tests
+can run outside this filter.
+
+Before a live run approved for one evaluation row, use a suite without scenarios
+and check that the filter matches exactly one resolved test. Use one prompt and
+one provider. Check that the test's effective `options.repeat` is unset or 1,
+since it can override `--repeat 1`. Verify that the resolved variables produce
+one combination, or disable expansion with `options.disableVarExpansion` if the
+provider expects the original values. One evaluation row can still incur extra
+calls from retries or model-graded assertions.
 
 To record a verdict even when the eval fails, give the eval step an `id` and
-add `if: always()` to the step that records the verdict. Check that the eval
-step's `result-path` output is nonempty before reading it: not every failure
-leaves a report. Keep reports in approved storage because they can contain raw
-inputs and answers.
+add `if: always()` to the step that records the verdict. Read the native JSON
+at `result-path` only when `results-available` is `'true'`. Keep native reports in
+approved storage because they can contain raw inputs and answers.
 
 ## Gates, outputs and private storage
 
