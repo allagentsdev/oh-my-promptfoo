@@ -192,6 +192,16 @@ async function readResults(
   }
 }
 
+// Promptfoo currently reports package lookup failures only in its private log.
+async function hasMissingPackage(log: Awaited<ReturnType<typeof open>>): Promise<boolean> {
+  const { size } = await log.stat();
+  const tail = Buffer.alloc(Math.min(size, 64 * 1024));
+  const { bytesRead } = await log.read(tail, 0, tail.length, size - tail.length);
+  return /^Error: Package not found: [^\r\n]+\. Make sure it's installed in [^\r\n]+\r?\n[ \t]+at loadFromPackage\b/m.test(
+    tail.toString("utf8", 0, bytesRead),
+  );
+}
+
 function reportingOptions(options: ReportOptions): ReportOptions {
   return {
     suiteNumber: options.suiteNumber,
@@ -295,7 +305,7 @@ export async function runEvaluation(options: EvaluationOptions): Promise<Evaluat
   const cwd = resolve(options.workingDirectory || process.cwd());
   const reporting = reportingOptions(options);
   const run = await files(resolve(cwd, options.outputDirectory), reporting);
-  const log = await open(run.logPath, "wx", 0o600);
+  const log = await open(run.logPath, "wx+", 0o600);
   const timings = toolchainTiming();
   let reportingStarted = setupStarted;
   try {
@@ -391,6 +401,12 @@ export async function runEvaluation(options: EvaluationOptions): Promise<Evaluat
     reportingStarted = performance.now();
     await readResults(run, reporting, run.exitCode);
     if (run.resultsAvailable) await chmod(run.resultPath, 0o600);
+    if (
+      run.exitCode &&
+      !run.report.cases.length &&
+      (await hasMissingPackage(log).catch(() => false))
+    )
+      run.report.issues.push("package-not-found");
   } catch (error) {
     if (timings.setupMs === undefined) timings.setupMs = performance.now() - setupStarted;
     reportingStarted = performance.now();
