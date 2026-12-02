@@ -149,8 +149,10 @@ if (mode === "minimatch") {
   ]) {
     const { Minimatch, minimatch } = require("minimatch");
     const pattern = Array.from({ length: 8 }, (_, index) => `**/../part${index}/leaf`).join("/");
-    const matcher = new Minimatch(pattern, { optimizationLevel: 2, braceExpandMax: 16 });
-    assert.ok(matcher.set.length <= 16, "Globstar preprocessing exceeded the expansion budget");
+    assert.throws(() => new Minimatch(pattern, { optimizationLevel: 2, braceExpandMax: 16 }), {
+      name: "RangeError",
+      message: /too many patterns/,
+    });
     for (const [path, glob, options, expected] of [
       ["openai/model-small", "OPENAI/model-*", { nocase: true }, true],
       ["other/model-small", "openai/model-*", { nocase: true }, false],
@@ -181,10 +183,10 @@ if (mode === "glob") {
     ]) {
       // Published default entries can embed a matcher that dependency overrides do not replace.
       const pattern = Array.from({ length: 8 }, (_, index) => `**/../part${index}/leaf`).join("/");
-      assert.ok(
-        new Glob(pattern, { braceExpandMax: 16 }).patterns.length <= 16,
-        "Published Glob entry exceeded the pattern expansion budget",
-      );
+      assert.throws(() => new Glob(pattern, { braceExpandMax: 16 }), {
+        name: "RangeError",
+        message: /too many patterns/,
+      });
       const directory = await mkdtemp(join(tmpdir(), "promptfoo-glob-security-"));
       try {
         for (const file of [
