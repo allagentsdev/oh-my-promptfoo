@@ -11,6 +11,9 @@ export interface ShellCommandSelector {
 }
 type WordToken = { word: string; assignment: boolean };
 type Token = WordToken | { op: string };
+const descriptorRedirects = new Set([">&", "<&"]);
+const redirects = new Set([">", ">>", "<", "&>", "&>>", ...descriptorRedirects]);
+
 function tokens(source: string): Token[] {
   const result: Token[] = [];
   let word = "",
@@ -68,13 +71,19 @@ function tokens(source: string): Token[] {
       if (source[i + 1] === c && ["|", "&", ">", "<"].includes(c)) {
         op += c;
         i++;
+      } else if (source[i + 1] === "&" && (c === ">" || c === "<")) {
+        op += source[++i];
+      } else if (c === "&" && source[i + 1] === ">") {
+        op += source[++i];
+        if (source[i + 1] === ">") op += source[++i];
+      } else if (c === "|" && source[i + 1] === "&") {
+        // Stderr pipelines have the same command boundaries as ordinary pipelines.
+        i++;
       }
-      if (op === "&" || op === "<<" || (source[i + 1] === "&" && (op === ">" || op === "<")))
-        throw new Error(
-          "Background commands, heredocs and descriptor duplication are not supported",
-        );
+      if (op === "&" || op === "<<")
+        throw new Error("Background commands and heredocs are not supported");
       // Only an entirely unquoted, unescaped decimal word is a descriptor.
-      if ((op === ">" || op === ">>" || op === "<") && unquoted && /^\d+$/.test(word)) {
+      if (redirects.has(op) && !op.startsWith("&") && unquoted && /^\d+$/.test(word)) {
         word = "";
         active = false;
       }
@@ -103,9 +112,9 @@ const reserved =
 const executionBuiltins = /^(?:eval|source|\.|builtin|trap|alias|unalias|enable|hash|bind|fc)$/;
 /**
  * Static simple-command subset, not a shell interpreter. Supports quotes/escapes,
- * leading assignments, > / >> / < redirects, pipes/lists, command [-p] [--] and
- * exec [--]. Expansions, control groups, backgrounding, heredocs, descriptor
- * duplication and unmodeled execution/resolution-changing builtins fail closed.
+ * leading assignments, file and literal descriptor redirects, pipes/lists,
+ * command [-p] [--] and exec [--]. Expansions, control groups, backgrounding,
+ * heredocs and unmodeled execution/resolution-changing builtins fail closed.
  * External wrappers, interpreters and scripts are not recursively interpreted.
  */
 export function parseShell(
@@ -162,9 +171,11 @@ export function parseShell(
       requiresCommand = false;
       continue;
     }
-    if ([">", ">>", "<"].includes(token.op)) {
-      if (!input[i + 1] || !("word" in input[i + 1]))
-        throw new Error("Shell redirection requires a target");
+    if (redirects.has(token.op)) {
+      const target = input[i + 1];
+      if (!target || !("word" in target)) throw new Error("Shell redirection requires a target");
+      if (descriptorRedirects.has(token.op) && !/^(?:\d+|-)$/.test(target.word))
+        throw new Error("Shell descriptor redirection requires a literal descriptor or '-'");
       i++;
       continue;
     }
