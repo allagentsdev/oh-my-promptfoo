@@ -77,6 +77,15 @@
 - Exercise MCP candidate execution and packed consumers with pinned Git fixtures on all platforms; retain the Linux-specific protected local-source case.
 - Extend native-authoring Copilot examples and packed-consumer coverage with three generated turns, interleaved conversation IDs, JSON/YAML files, simplified/shared fixtures, full-prompt versus input/output replay, embedded/literal JSON, `storeOutputAs`, and transform-before-storage variable use on both public providers. Verify the real SDK/CLI local-fixture matrix on stock Promptfoo `0.122.1`, `0.124.1` and `0.125.1`; distinguish engine/provider/SDK provenance, preserve returned-error workspace retention, and isolate the native renderer's literal-block-tag limitation. Deterministic SDK receipts alone do not claim runtime/model proof.
 
+## [1.34.2](https://github.com/allagentsdev/oh-my-promptfoo/compare/v1.34.1...v1.34.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **deps:** remediate release dependency audit findings ([#238](https://github.com/allagentsdev/oh-my-promptfoo/issues/238)) ([a476d6d](https://github.com/allagentsdev/oh-my-promptfoo/commit/a476d6da5722e882d486cc8c643b08c892d122f8))
+* **deps:** upgrade Pi and Copilot SDK peers ([#230](https://github.com/allagentsdev/oh-my-promptfoo/issues/230)) ([bdf5887](https://github.com/allagentsdev/oh-my-promptfoo/commit/bdf588766620adfe37141f4dc6f4eb49bce3b603))
+* label eval report costs as USD ([#237](https://github.com/allagentsdev/oh-my-promptfoo/issues/237)) ([ecfc047](https://github.com/allagentsdev/oh-my-promptfoo/commit/ecfc04759973d77e70e32a56a08c42bdfc7c0bd7))
+
 ## [1.34.1](https://github.com/allagentsdev/oh-my-promptfoo/compare/v1.34.0...v1.34.1) (2026-11-30)
 
 
