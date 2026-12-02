@@ -1,4 +1,4 @@
-import { basename } from "node:path";
+import { basename, win32 } from "node:path";
 import { closed, object } from "./config.js";
 import {
   type ParsedCommand,
@@ -6,6 +6,7 @@ import {
   type ShellCommandSelector,
   shellMatcher,
 } from "./shell-selector.js";
+import { literalPowerShellReadPath } from "./skill-evidence.js";
 import { type ToolCall, toolInventory } from "./tool-inventory.js";
 
 export type ToolName = string | RegExp | { regex: string; flags?: string };
@@ -254,13 +255,18 @@ export function fileRead(_output: unknown, context?: InventoryAssertionContext):
         basename(path) === filename;
       const shell =
         call.name === "bash" && typeof command === "string" && bashReadsFile(command, filename);
-      if (!direct && !shell) continue;
+      const powerShellPath =
+        call.name === "powershell" && typeof command === "string"
+          ? literalPowerShellReadPath(command)
+          : undefined;
+      if (!direct && !shell && (!powerShellPath || win32.basename(powerShellPath) !== filename))
+        continue;
       return {
         pass: true,
         score: 1,
-        reason: direct
-          ? `Read ${filename}`
-          : `Successful Bash call contained a cat read of ${filename}`,
+        reason: shell
+          ? `Successful Bash call contained a cat read of ${filename}`
+          : `Read ${filename}`,
         tokensUsed: { ...noGraderUsage },
         metadata: { matchedCallIds: [call.id] },
       };

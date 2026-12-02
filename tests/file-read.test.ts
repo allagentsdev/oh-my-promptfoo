@@ -10,6 +10,11 @@ const bash = (command: string, success = true) => ({
   arguments: { command },
   success,
 });
+const powershell = (command: string, success = true) => ({
+  name: "powershell",
+  arguments: { command },
+  success,
+});
 
 function grade(calls: Partial<ToolCall>[], config: unknown = { filename }, complete = true) {
   return fileRead("", {
@@ -53,6 +58,7 @@ test.each([
   `cat -e docs/${filename}`,
   `cd /workspace; cat docs/${filename} 2>&1; ls docs | grep -F ${filename}`,
   `cat 2>&1 -- docs/${filename} | head -20`,
+  `cat docs/${filename} 2>&1>/dev/null`,
   `cat docs/${filename} |& head -20`,
   `cat docs/${filename} 3<&0 4>&-`,
   `cat docs/${filename} &>read.log`,
@@ -65,6 +71,18 @@ test.each([
     pass: true,
     score: 1,
     metadata: { matchedCallIds: ["tool-1"] },
+    tokensUsed: zeroUsage,
+  });
+});
+
+test.each([
+  `Get-Content docs/${filename}`,
+  `GET-CONTENT -Raw -LiteralPath 'C:\\workspace with spaces\\docs\\${filename}'`,
+  `Get-Content -Path ".\\docs\\${filename}" -Raw`,
+])("recognizes a PowerShell file operand: %s", (command) => {
+  expect(grade([powershell(command)])).toMatchObject({
+    pass: true,
+    metadata: { matchedCallIds: ["tool-0"] },
     tokensUsed: zeroUsage,
   });
 });
@@ -86,6 +104,15 @@ test.each([
   bash(`exec /usr/bin/true; cat ${filename}`),
   bash(`false && cat ${filename}; true`),
   bash(`cd docs || cat ${filename}`),
+  powershell(`Get-Content ${filename}`, false),
+  powershell(`Write-Output 'Get-Content ${filename}'`),
+  powershell(`"Get-Content" ${filename}`),
+  powershell(`Get-Content -LiteralPath -Raw ${filename}`),
+  powershell(`Get-Content -Path FileSystem::docs/${filename}`),
+  powershell(`Get-Content @docs/${filename}`),
+  powershell(`Get-Content $folder/${filename}`),
+  powershell(`Get-Content other.md > ${filename}`),
+  powershell(`Get-Content ${filename}; Write-Output done`),
 ])("does not count a failed or unrelated call: %j", (call) => {
   expect(grade([call])).toMatchObject({ pass: false, score: 0, tokensUsed: zeroUsage });
 });

@@ -741,6 +741,9 @@ accepts a `cat` file operand in a successful Bash call, including a simple
 `cd dir && cat file` guard or `cat file 2>&1 | head -20`. It does not count
 file mentions, redirect targets, failed calls, or reads that cannot be
 recognized by the static shell parser.
+On PowerShell, it accepts a standalone `Get-Content` with one literal path,
+including `-Path`, `-LiteralPath`, and optional `-Raw`. The grader recognizes
+Windows path separators on any host.
 Commands after a potentially shell-replacing `exec` are not counted. A match
 reports its tool call ID in `metadata.matchedCallIds`.
 

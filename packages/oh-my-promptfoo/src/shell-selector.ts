@@ -83,7 +83,16 @@ function tokens(source: string): Token[] {
       if (op === "&" || op === "<<")
         throw new Error("Background commands and heredocs are not supported");
       // Only an entirely unquoted, unescaped decimal word is a descriptor.
-      if (redirects.has(op) && !op.startsWith("&") && unquoted && /^\d+$/.test(word)) {
+      // Preserve a pending redirect target, for example the 1 in 2>&1>/dev/null.
+      const previous = result.at(-1);
+      const isRedirectTarget = previous && "op" in previous && redirects.has(previous.op);
+      if (
+        redirects.has(op) &&
+        !op.startsWith("&") &&
+        !isRedirectTarget &&
+        unquoted &&
+        /^\d+$/.test(word)
+      ) {
         word = "";
         active = false;
       }

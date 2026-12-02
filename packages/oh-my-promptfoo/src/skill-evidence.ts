@@ -27,16 +27,41 @@ function fields(value: unknown): Record<string, unknown> | undefined {
 function literalWords(command: string, powershell: boolean): string[] | undefined {
   if (/[\r\n\0$`;&|<>()[\]{}*?#!,]/.test(command) || (!powershell && command.includes("\\")))
     return;
+  if (powershell && /[‘’“”]/.test(command)) return;
   const words: string[] = [];
   let rest = command.trim();
   while (rest) {
     const match = /^(?:"([^"]*)"|'([^']*)'|([^\s'"]+))(?=[ \t]|$)/.exec(rest);
     if (!match) return;
+    if (powershell && (match[1] ?? match[2])?.startsWith("-")) return;
     words.push(match[1] ?? match[2] ?? match[3]!);
     if (words.length > 8) return;
     rest = rest.slice(match[0].length).replace(/^[ \t]+/, "");
   }
   return words;
+}
+
+export function literalPowerShellReadPath(command: string): string | undefined {
+  if (command.length > 8192 || !/^get-content[ \t]/i.test(command.trim())) return;
+  const words = literalWords(command, true);
+  if (!words) return;
+  let path: string | undefined;
+  let raw = false;
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i];
+    const option = word.toLowerCase();
+    if (option === "-raw" && !raw) {
+      raw = true;
+      continue;
+    }
+    if (path) return;
+    const operand = option === "-path" || option === "-literalpath" ? words[++i] : word;
+    if (!operand || /^[-@~–—―]/.test(operand)) return;
+    // Allow Windows drive paths on any grader host, but exclude providers and streams.
+    if (operand.replace(/^[A-Za-z]:[\\/]/, "").includes(":")) return;
+    path = operand;
+  }
+  return path;
 }
 
 function literalPath(path: string, powershell: boolean): string | undefined {
@@ -80,27 +105,16 @@ export function observedShellSkillRead(
   // '; ls' can succeed even if the preceding cat failed.
   const parts = powershell ? [input.command] : input.command.split(";");
   if (parts.length > 2) return;
-  const words = literalWords(parts[0]!, powershell);
-  if (!words) return;
   let path: string | undefined;
   if (!powershell) {
+    const words = literalWords(parts[0]!, false);
+    if (!words) return;
     if (words[0] !== "cat") return;
     if (words[1] === "--") words.splice(1, 1);
     if (words.length !== 2) return;
     path = words[1];
   } else {
-    if (!/^get-content[ \t]/i.test(parts[0]!.trim())) return;
-    if (words.shift()?.toLowerCase() !== "get-content") return;
-    let raw = false;
-    let pathOption = false;
-    for (const word of words) {
-      const option = word.toLowerCase();
-      if (option === "-raw" && !raw) raw = true;
-      else if ((option === "-path" || option === "-literalpath") && !pathOption && !path)
-        pathOption = true;
-      else if (!word.startsWith("-") && !path) path = word;
-      else return;
-    }
+    path = literalPowerShellReadPath(input.command);
   }
   const nativePath = path && literalPath(path, powershell);
   if (!nativePath) return;
