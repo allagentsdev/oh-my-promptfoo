@@ -85,6 +85,10 @@ test("unsupported syntax fails closed, even for an absence assertion", () => {
     "git 'pull",
     "cat <<EOF\ngit pull\nEOF",
     "echo ok & git pull",
+    "git pull 2>&",
+    "git pull 2>&log",
+    "git pull 2>&$fd",
+    "git pull |&",
   ])
     expect(toolNotCalled("", context([command], { program: "git" }))).toMatchObject({
       pass: false,
@@ -117,6 +121,20 @@ test.each(["'777'", '"777"', "\\777", '7"7"7', "77\\7", "''777"])(
     expect(toolNotCalled("", ctx)).toMatchObject({ pass: false });
   },
 );
+test("stderr redirects and pipelines preserve command arguments and boundaries", () => {
+  const command = "git 2>&1 pull 3<&0 |& head -20; echo other &>> git";
+  expect(toolCalled("", context([command], { program: "git", args: ["pull"] }))).toMatchObject({
+    pass: true,
+    metadata: {
+      parsedCommands: [
+        { program: "git", args: ["pull"] },
+        { program: "head", args: ["-20"] },
+        { program: "echo", args: ["other"] },
+      ],
+    },
+  });
+});
+
 test("only unquoted adjacent numbers are redirect descriptors", () => {
   expect(
     toolNotCalled("", context(["chmod 777>log file"], { program: "chmod", args: ["777"] })),

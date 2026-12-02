@@ -712,9 +712,11 @@ classification, not an attempt to infer exit codes.
 
 `metadata.parsedCommands` records each parsed `program`, `args`, `conditional`
 flag, and `callId`; `matchedCallIds` retains the matching tool invocations.
-The parser never executes shell code. Expansion/substitution, shell control
-structures, groups, heredocs, background execution, and descriptor duplication
-are unsupported and fail closed with `metadata.graderError: true`, even in
+The parser never executes shell code. It recognizes numeric descriptor
+redirections such as `2>&1`, descriptor closure such as `2>&-`, Bash combined
+output redirections (`&>`, `&>>`), and stderr pipelines (`|&`).
+Expansion/substitution, shell control structures, groups, heredocs, and
+background execution fail closed with `metadata.graderError: true`, even in
 absence assertions. Simple `command [-p] [--] executable` and
 `exec [--] executable` wrappers are normalized. Unmodeled execution builtins
 such as `eval`, `source`, and `.` fail closed. External wrappers, interpreters,
@@ -736,8 +738,12 @@ without hard-coding its directory or enabling OpenTelemetry tracing.
 The assertion uses a complete provider tool inventory. It matches the exact
 basename of a successful local `view`, `read`, or `read_file` call. It also
 accepts a `cat` file operand in a successful Bash call, including a simple
-`cd dir && cat file` guard. It does not count file mentions, redirect targets,
-failed calls, or reads that cannot be recognized by the static shell parser.
+`cd dir && cat file` guard or `cat file 2>&1 | head -20`. It does not count
+file mentions, redirect targets, failed calls, or reads that cannot be
+recognized by the static shell parser.
+On PowerShell, it accepts a standalone `Get-Content` with one literal path,
+including `-Path`, `-LiteralPath`, and optional `-Raw`. The grader recognizes
+Windows path separators on any host.
 Commands after a potentially shell-replacing `exec` are not counted. A match
 reports its tool call ID in `metadata.matchedCallIds`.
 
