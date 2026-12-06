@@ -7,6 +7,7 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { canonicalJson } from "../config.js";
 import { assertNoSymlinkAncestors } from "../fs.js";
+import { validateLinks } from "../link-inventory.js";
 import type { LocalSource, ResolvedLocalSource, RuntimeChannels, SourceLimits } from "../types.js";
 import type { PhysicalWriter } from "./process.js";
 
@@ -98,37 +99,6 @@ async function readFileHash(
   }
   signal.throwIfAborted();
   return { digest: hash.digest("hex"), size };
-}
-
-// Resolve only names in the hashed inventory. Never traverse a host link.
-function validateLinks(entries: Entry[]): void {
-  const index = new Map(entries.map((entry) => [entry.path, entry]));
-  for (const entry of entries) {
-    if (entry.target === undefined) continue;
-    const parent = entry.path.split("/").slice(0, -1);
-    const pending = entry.target.split("/").reverse();
-    let hops = 1;
-    let current: Entry | undefined;
-    while (pending.length) {
-      const part = pending.pop()!;
-      if (current?.size !== undefined)
-        throw new Error(`Non-directory in local symlink: ${entry.path}`);
-      if (!part || part === ".") continue;
-      if (part === "..") {
-        if (!parent.length) throw new Error(`Escaping local symlink: ${entry.path}`);
-        parent.pop();
-        current = undefined;
-        continue;
-      }
-      current = index.get([...parent, part].join("/"));
-      if (!current) throw new Error(`Missing or excluded local symlink target: ${entry.path}`);
-      if (current.target !== undefined) {
-        if (++hops > 40) throw new Error(`Unsafe local symlink chain: ${entry.path}`);
-        pending.push(...current.target.split("/").reverse());
-        current = undefined;
-      } else parent.push(part);
-    }
-  }
 }
 
 async function walk(

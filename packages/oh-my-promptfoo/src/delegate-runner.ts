@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import * as telemetryApi from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
@@ -12,6 +13,7 @@ import {
   closed,
   type JsonObject,
   object,
+  type RequiredToolProbe,
   validateDelegateConfig,
   validateEnv,
 } from "./config.js";
@@ -67,6 +69,7 @@ let accepted = false,
   fatal: Error | undefined;
 let sensitive: string[] = [];
 let mcpServers: ResolvedMcpServer[] = [];
+let probing = false;
 let nativeInventory: NativeToolInventory | undefined;
 // Native Promptfoo agent spans are collected in this child, then replayed on the
 // host's row trace. No unconfigured exporter or separate root trace is created.
@@ -74,6 +77,7 @@ const tracerProvider = new TracerProvider({
   spanProcessors: [
     {
       onStart(span, parentContext) {
+        if (probing) return;
         nativeInventory?.span(span, false);
         if (terminal) return;
         const attributes: JsonObject = JSON.parse(redact(jsonSafe(span.attributes), sensitive));
@@ -92,7 +96,7 @@ const tracerProvider = new TracerProvider({
         });
       },
       onEnd(span) {
-        if (terminal) return;
+        if (terminal || probing) return;
         const mcpAttributes = nativeMcpAttributes(span.attributes, mcpServers);
         nativeInventory?.span(span, true, mcpAttributes);
         const id = `native:${span.spanContext().spanId}`;
@@ -187,6 +191,7 @@ async function execute(input: JsonObject): Promise<void> {
         "mcpRoots",
         "mcpConfigDir",
         "deadlineMs",
+        "requiredToolProbe",
       ],
       "call",
     );
@@ -207,6 +212,7 @@ async function execute(input: JsonObject): Promise<void> {
     if (!(await stat(input.workingDir)).isDirectory())
       throw new Error("working_dir is not a directory");
     const frame = input as unknown as CallFrame;
+    probing = frame.requiredToolProbe !== undefined;
     validateDelegateConfig(frame.delegate, frame.config);
     if (frame.deadlineMs !== undefined && (!safeCount(frame.deadlineMs) || frame.deadlineMs === 0))
       throw new Error("Call deadline must be a positive safe integer");
@@ -267,15 +273,21 @@ async function execute(input: JsonObject): Promise<void> {
           ? runPi(frame, controller.signal, emit, sensitive)
           : runCopilot(frame, controller.signal),
     );
-    const metadata =
-      response.metadata === undefined ? {} : object(response.metadata, "delegate metadata");
-    if (nativeInventory) {
-      nativeInventory.response(response);
-      inventory = nativeInventory.finish();
-    } else inventory = metadata.toolInventory as ToolInventory;
-    delete metadata.toolInventory;
-    response.metadata = metadata;
-    jsonSafe(response);
+    if (frame.requiredToolProbe) {
+      response = {
+        probePassed: !response.cached && probeSucceeded(response, frame.requiredToolProbe),
+      };
+    } else {
+      const metadata =
+        response.metadata === undefined ? {} : object(response.metadata, "delegate metadata");
+      if (nativeInventory) {
+        nativeInventory.response(response);
+        inventory = nativeInventory.finish();
+      } else inventory = metadata.toolInventory as ToolInventory;
+      delete metadata.toolInventory;
+      response.metadata = metadata;
+      jsonSafe(response);
+    }
   } catch (e) {
     error = e;
   }
@@ -299,7 +311,9 @@ async function execute(input: JsonObject): Promise<void> {
   terminal = true;
   if (fatal) error = fatal;
   try {
-    if (error)
+    if (probing)
+      emit({ version: 1, type: "probe", passed: !error && response?.probePassed === true });
+    else if (error)
       emit({
         version: 1,
         type: "error",
@@ -987,4 +1001,33 @@ async function runCopilot(frame: CallFrame, signal: AbortSignal): Promise<JsonOb
       toolInventory: inventory.finish(),
     },
   };
+}
+
+function probeSucceeded(response: JsonObject, probe: RequiredToolProbe): boolean {
+  if (response.error || !response.raw) return false;
+  const raw = typeof response.raw === "string" ? JSON.parse(response.raw) : response.raw;
+  if (!Array.isArray(raw?.items)) return false;
+  return raw.items.some((item: JsonObject) => {
+    if (
+      item?.type !== "mcp_tool_call" ||
+      item.server !== probe.server ||
+      item.tool !== probe.tool ||
+      item.status !== "completed" ||
+      item.error ||
+      !isDeepStrictEqual(item.arguments, probe.arguments)
+    )
+      return false;
+    const result = item.result as JsonObject | undefined;
+    return (
+      result &&
+      !result.isError &&
+      Array.isArray(result.content) &&
+      result.content.some(
+        (part) =>
+          part?.type === "text" &&
+          typeof part.text === "string" &&
+          part.text.includes(probe.expectedText),
+      )
+    );
+  });
 }

@@ -17,6 +17,7 @@ import {
 } from "node:fs/promises";
 import { hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { validateLinks } from "./link-inventory.js";
 import type { Ownership, ProcessIdentity, TreeEntry } from "./types.js";
 // Keep the existing on-disk owner identity so renamed-package installs can reuse their caches.
 export const PACKAGE = "@allagents/promptfoo-integration" as const;
@@ -344,8 +345,7 @@ export async function inventoryWithAllocation(
         try {
           if (item.kind === "symlink") {
             const target = await readlink(item.path);
-            const effective = resolve(dirname(item.path), target);
-            if (effective !== root) contained(root, effective);
+
             result[item.index] = {
               path,
               kind: "symlink",
@@ -373,7 +373,9 @@ export async function inventoryWithAllocation(
   );
   if (failed) throw failure;
   if (result.some((entry) => !entry)) throw new Error("Incomplete tree inventory");
-  return { entries: result as TreeEntry[], allocatedBytes };
+  const entries = result as TreeEntry[];
+  validateLinks(entries, true);
+  return { entries, allocatedBytes };
 }
 export async function inventory(root: string, maxEntries = 1000000): Promise<TreeEntry[]> {
   return (await inventoryWithAllocation(root, maxEntries)).entries;

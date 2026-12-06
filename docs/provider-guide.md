@@ -917,3 +917,5 @@ requiredToolProbe:
 ```
 
 The preflight makes an additional model call using the candidate's merged delegate configuration, permissions, and relative working directory in a disposable copy of the same workspace. It checks the native MCP completion for the declared server, tool and arguments, and requires the literal marker in successful tool result text. Denial, missing execution evidence, or unexpected output returns a provider setup error before scoring. Use an unambiguous marker specific to the expected output. Probe calls incur separate provider usage and run before file-change capture.
+
+The probe session has the candidate’s effective permissions. The prompt requests one invocation, but the delegate can call other tools or repeat a call. A matching successful invocation satisfies the check. Discarding the workspace removes its private file changes. Network requests and other external effects can persist, so choose a probe that is safe to repeat with those permissions.

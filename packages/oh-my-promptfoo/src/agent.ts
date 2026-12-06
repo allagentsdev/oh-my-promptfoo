@@ -1,6 +1,5 @@
 import { realpath, stat } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
-import { isDeepStrictEqual } from "node:util";
 import {
   type Baseline,
   captureFileChanges,
@@ -23,7 +22,6 @@ import {
   type JsonObject,
   type ProviderOptions,
   promptConfig,
-  type RequiredToolProbe,
   resolveSourcePaths,
   validateAgentConfig,
 } from "./config.js";
@@ -146,13 +144,13 @@ export class Agent extends Calls {
             try {
               const instruction = `Call the MCP tool on server ${JSON.stringify(probe.server)} named ${JSON.stringify(probe.tool)} once with arguments ${JSON.stringify(probe.arguments)}. Then stop.`;
               const observed = await runDelegate(
-                await frameFor(probeHandle, instruction),
+                { ...(await frameFor(probeHandle, instruction)), requiredToolProbe: probe },
                 env,
                 this.config.timeoutMs ?? 900_000,
                 signal,
               );
               await this.manager.validateProtected(probeHandle, caseIndex);
-              if (!probeSucceeded(observed, probe))
+              if (observed.probePassed !== true)
                 throw new Error("missing successful MCP result matching the declared probe");
             } catch (error) {
               throw new Error(
@@ -279,33 +277,4 @@ async function workspaceWorkingDir(handle: WorkspaceHandle, path: string): Promi
   )
     throw new Error("config.workingDir must stay inside the workspace or a protected source");
   return workingDir;
-}
-
-function probeSucceeded(response: JsonObject, probe: RequiredToolProbe): boolean {
-  if (response.error || !response.raw) return false;
-  const raw = typeof response.raw === "string" ? JSON.parse(response.raw) : response.raw;
-  if (!Array.isArray(raw?.items)) return false;
-  return raw.items.some((item: JsonObject) => {
-    if (
-      item?.type !== "mcp_tool_call" ||
-      item.server !== probe.server ||
-      item.tool !== probe.tool ||
-      item.status !== "completed" ||
-      item.error ||
-      !isDeepStrictEqual(item.arguments, probe.arguments)
-    )
-      return false;
-    const result = item.result as JsonObject | undefined;
-    return (
-      result &&
-      !result.isError &&
-      Array.isArray(result.content) &&
-      result.content.some(
-        (part) =>
-          part?.type === "text" &&
-          typeof part.text === "string" &&
-          part.text.includes(probe.expectedText),
-      )
-    );
-  });
 }
