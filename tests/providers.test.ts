@@ -140,6 +140,54 @@ function frame(
     context: { bustCache: true },
   };
 }
+describe("required tool preflight", () => {
+  test.each(["allowed", "denied", "listed", "wrong result"])(
+    "classifies %s before the scored prompt",
+    async (mode) => {
+      const fixture = `import { existsSync, writeFileSync } from "node:fs";
+      import { join } from "node:path";
+      export async function loadApiProvider(id, { options }) {
+      return { async callApi(prompt) {
+        const marker = join(options.config.working_dir, "probe-marker");
+        if (!prompt.startsWith("Call the MCP tool")) return {output: existsSync(marker) ? "contaminated" : "scored"};
+        writeFileSync(marker, "setup");
+        const mode = options.config.model;
+        const item = {type:"mcp_tool_call", server:"browser", tool:"profile", arguments:{}, status:"completed",
+          result:{isError:mode==="denied",content:[{type:"text",text:mode==="wrong result" ? "39 frames" : "40 frames"}]}};
+        return {output:"40 frames",raw:JSON.stringify({items:mode==="listed" ? [] : [item]})};
+      }};
+    }`;
+      const path = await project("promptfoo", fixture);
+      const provider = new Agent({
+        config: {
+          basePath: path,
+          delegate: { id: "openai:codex-sdk", config: { model: mode } },
+          workspace: { sources: [] },
+          requiredToolProbe: {
+            server: "browser",
+            tool: "profile",
+            arguments: {},
+            expectedText: "40 frames",
+          },
+        },
+        env: {
+          ALLAGENTS_CACHE_ROOT: join(path, "cache"),
+          ALLAGENTS_WORKSPACE_ROOT: join(path, "runtime"),
+        },
+      });
+      try {
+        const result = await provider.callApi("scored prompt");
+        if (mode === "allowed") expect(result.output).toBe("scored");
+        else {
+          expect(result.error).toMatch(/Required tool preflight failed/);
+          expect(result.output).toBeUndefined();
+        }
+      } finally {
+        await provider.cleanup();
+      }
+    },
+  );
+});
 describe("tool inventory public boundary", () => {
   test("Agent preserves an adapter-certified complete Copilot inventory", async () => {
     const fixture = await readFile(new URL("./fixtures/copilot-sdk.mjs", import.meta.url), "utf8");

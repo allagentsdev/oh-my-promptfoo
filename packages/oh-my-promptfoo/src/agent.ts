@@ -1,5 +1,6 @@
 import { realpath, stat } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   type Baseline,
   captureFileChanges,
@@ -22,11 +23,12 @@ import {
   type JsonObject,
   type ProviderOptions,
   promptConfig,
+  type RequiredToolProbe,
   resolveSourcePaths,
   validateAgentConfig,
 } from "./config.js";
 import { copilotFailure } from "./copilot-accounting.js";
-import { jsonSafe, redact, runDelegate, secrets, wireContext } from "./protocol.js";
+import { type CallFrame, jsonSafe, redact, runDelegate, secrets, wireContext } from "./protocol.js";
 import { hasHostToolInventory, toolInventory } from "./tool-inventory.js";
 
 export interface WorkspaceMetadata {
@@ -117,10 +119,51 @@ export class Agent extends Calls {
         let baselineError: string | undefined;
         let published = false;
         try {
+          const frameFor = async (handle: WorkspaceHandle, prompt: string): Promise<CallFrame> => {
+            const workingDir = this.config.workingDir
+              ? await workspaceWorkingDir(handle, this.config.workingDir)
+              : handle.path;
+            return {
+              version: 1,
+              type: "call",
+              delegate: this.config.delegate.id,
+              basePath: this.basePath,
+              workingDir,
+              mcpRoots: [
+                handle.path,
+                ...handle.adapters
+                  .filter((view) => view.adapter === "read-only")
+                  .map((view) => view.path),
+              ],
+              config: merged,
+              prompt,
+              context: ctx,
+            };
+          };
+          const probe = this.config.requiredToolProbe;
+          if (probe) {
+            const probeHandle = await this.manager.prepare(signal, caseIndex);
+            try {
+              const instruction = `Call the MCP tool on server ${JSON.stringify(probe.server)} named ${JSON.stringify(probe.tool)} once with arguments ${JSON.stringify(probe.arguments)}. Then stop.`;
+              const observed = await runDelegate(
+                await frameFor(probeHandle, instruction),
+                env,
+                this.config.timeoutMs ?? 900_000,
+                signal,
+              );
+              await this.manager.validateProtected(probeHandle, caseIndex);
+              if (!probeSucceeded(observed, probe))
+                throw new Error("missing successful MCP result matching the declared probe");
+            } catch (error) {
+              throw new Error(
+                `Required tool preflight failed for ${probe.server}/${probe.tool}: ${error instanceof Error ? error.message : "execution error"}`,
+              );
+            } finally {
+              await this.manager.release(probeHandle);
+            }
+          }
           handle = await this.manager.prepare(signal, caseIndex);
-          const workingDir = this.config.workingDir
-            ? await workspaceWorkingDir(handle, this.config.workingDir)
-            : handle.path;
+          const frame = await frameFor(handle, prompt);
           if (this.config.fileChanges) {
             try {
               baseline = await establishBaseline(handle);
@@ -131,27 +174,7 @@ export class Agent extends Calls {
           }
           publishProgress("agent-start", caseIndex);
           try {
-            response = await runDelegate(
-              {
-                version: 1,
-                type: "call",
-                delegate: this.config.delegate.id,
-                basePath: this.basePath,
-                workingDir,
-                mcpRoots: [
-                  handle.path,
-                  ...handle.adapters
-                    .filter((view) => view.adapter === "read-only")
-                    .map((view) => view.path),
-                ],
-                config: merged,
-                prompt,
-                context: ctx,
-              },
-              env,
-              this.config.timeoutMs ?? 900_000,
-              signal,
-            );
+            response = await runDelegate(frame, env, this.config.timeoutMs ?? 900_000, signal);
             publishProgress(
               "agent-finished",
               caseIndex,
@@ -256,4 +279,33 @@ async function workspaceWorkingDir(handle: WorkspaceHandle, path: string): Promi
   )
     throw new Error("config.workingDir must stay inside the workspace or a protected source");
   return workingDir;
+}
+
+function probeSucceeded(response: JsonObject, probe: RequiredToolProbe): boolean {
+  if (response.error || !response.raw) return false;
+  const raw = typeof response.raw === "string" ? JSON.parse(response.raw) : response.raw;
+  if (!Array.isArray(raw?.items)) return false;
+  return raw.items.some((item: JsonObject) => {
+    if (
+      item?.type !== "mcp_tool_call" ||
+      item.server !== probe.server ||
+      item.tool !== probe.tool ||
+      item.status !== "completed" ||
+      item.error ||
+      !isDeepStrictEqual(item.arguments, probe.arguments)
+    )
+      return false;
+    const result = item.result as JsonObject | undefined;
+    return (
+      result &&
+      !result.isError &&
+      Array.isArray(result.content) &&
+      result.content.some(
+        (part) =>
+          part?.type === "text" &&
+          typeof part.text === "string" &&
+          part.text.includes(probe.expectedText),
+      )
+    );
+  });
 }
