@@ -44,7 +44,14 @@ export interface PiDelegate {
   };
 }
 export type Delegate = CodexDelegate | ClaudeDelegate | CopilotDelegate | PiDelegate;
+export interface RequiredToolProbe {
+  server: string;
+  tool: string;
+  arguments: JsonObject;
+  expectedText: string;
+}
 export interface AgentConfig {
+  requiredToolProbe?: RequiredToolProbe;
   delegate: Delegate;
   workspace: WorkspaceSpec;
   workspaceTimeoutMs?: number;
@@ -486,7 +493,15 @@ export function resolveSourcePaths(workspace: WorkspaceSpec, basePath: string): 
 export function validateAgentConfig(value: unknown): AgentConfig {
   const c = closed(
     value,
-    ["delegate", "workspace", "workspaceTimeoutMs", "workingDir", "fileChanges", "timeoutMs"],
+    [
+      "delegate",
+      "workspace",
+      "workspaceTimeoutMs",
+      "workingDir",
+      "fileChanges",
+      "timeoutMs",
+      "requiredToolProbe",
+    ],
     "config",
   );
   if (c.workingDir !== undefined) {
@@ -506,6 +521,21 @@ export function validateAgentConfig(value: unknown): AgentConfig {
       (c.timeoutMs as number) > 2_147_483_647)
   )
     throw new Error("config.timeoutMs must be a positive integer");
+  if (c.requiredToolProbe !== undefined) {
+    const probe = closed(
+      c.requiredToolProbe,
+      ["server", "tool", "arguments", "expectedText"],
+      "requiredToolProbe",
+    );
+    for (const key of ["server", "tool", "expectedText"])
+      if (typeof probe[key] !== "string" || !probe[key].trim())
+        throw new Error(`requiredToolProbe.${key} must be a nonempty string`);
+    object(probe.arguments, "requiredToolProbe.arguments");
+    if (object(c.delegate, "delegate").id !== "openai:codex-sdk")
+      throw new Error(
+        "requiredToolProbe requires a Codex delegate with native MCP result evidence",
+      );
+  }
   object(c.workspace, "workspace");
   return { ...c, delegate: validateDelegate(c.delegate) } as unknown as AgentConfig;
 }

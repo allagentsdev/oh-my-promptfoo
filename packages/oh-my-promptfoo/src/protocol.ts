@@ -15,7 +15,14 @@ import {
 // The host reads Promptfoo's registry: API 1.9 readers support both tested
 // host registry versions, whereas API 1.10 readers cannot see a 1.9 registry.
 import { resolve as resolveImport } from "import-meta-resolve";
-import { closed, type DelegateId, type JsonObject, object, validateEnv } from "./config.js";
+import {
+  closed,
+  type DelegateId,
+  type JsonObject,
+  object,
+  type RequiredToolProbe,
+  validateEnv,
+} from "./config.js";
 import { copilotFailure } from "./copilot-accounting.js";
 import { redact, secrets } from "./redaction.js";
 import { attachToolInventory, toolInventory } from "./tool-inventory.js";
@@ -34,6 +41,7 @@ export interface CallFrame {
   config: JsonObject;
   prompt: string;
   context: JsonObject;
+  requiredToolProbe?: RequiredToolProbe;
   delegateEnvKeys?: string[];
   /** Host-owned workspace and protected source roots; never authored configuration. */
   mcpRoots?: string[];
@@ -53,6 +61,7 @@ export interface TraceFrame {
   error?: string;
 }
 export type RunnerFrame =
+  | { version: 1; type: "probe"; passed: boolean }
   | { version: 1; type: "result"; response: JsonObject; toolInventory: unknown }
   | { version: 1; type: "error"; error: string }
   | TraceFrame;
@@ -286,7 +295,16 @@ async function runDelegateProcess(
         const f = object(JSON.parse(line), "runner frame");
         if (f.version !== 1) throw new Error("Unsupported delegate protocol version");
         if (terminal) throw new Error("Duplicate or post-terminal delegate frame");
-        if (f.type === "result") {
+        if (frame.requiredToolProbe) {
+          closed(f, ["version", "type", "passed"], "probe verdict");
+          if (f.type !== "probe" || typeof f.passed !== "boolean")
+            throw new Error("Invalid probe verdict");
+          terminal = { version: 1, type: "probe", passed: f.passed };
+          completionGrace = setTimeout(
+            () => stop(new Error("Probe did not exit")),
+            SHUTDOWN_GRACE_MS,
+          );
+        } else if (f.type === "result") {
           closed(f, ["version", "type", "response", "toolInventory"], "result frame");
           const response = object(f.response, "delegate response");
           jsonSafe(response);
@@ -416,6 +434,7 @@ async function runDelegateProcess(
       throw failure;
     }
     if (!terminal) throw new Error(`Delegate runner exited without a terminal frame: ${stderr}`);
+    if (terminal.type === "probe") return { probePassed: terminal.passed };
     if (terminal.type === "error") throw new Error(terminal.error);
     if (terminal.type !== "result") throw new Error("Delegate terminal frame is invalid");
     if (terminal.response.cached === true)
@@ -425,7 +444,11 @@ async function runDelegateProcess(
       JSON.parse(redact(jsonSafe(terminal.toolInventory), sensitive)),
     );
   } catch (error) {
-    throw new Error(redact(error instanceof Error ? error.message : String(error), sensitive));
+    throw new Error(
+      frame.requiredToolProbe
+        ? "Required tool probe execution failed"
+        : redact(error instanceof Error ? error.message : String(error), sensitive),
+    );
   } finally {
     clearTimeout(timer);
     clearTimeout(escalation);

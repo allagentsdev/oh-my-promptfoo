@@ -9,6 +9,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  readlink,
   rm,
   statfs,
   symlink,
@@ -141,6 +142,37 @@ localDescribe("bounded host-local acquisition", () => {
       (await lstat(join(staging, ".agents", "skills", "example", "scripts", "task.sh"))).mode &
         0o111,
     ).toBe(0o111);
+  });
+  test("preserves a package executable link and rejects changed or unsafe targets", async () => {
+    const root = await temporary();
+    const source = join(root, "source");
+    const modules = join(source, "node_modules");
+    await mkdir(join(modules, "esbuild/bin"), { recursive: true });
+    await mkdir(join(modules, ".bin"));
+    await writeFile(join(modules, "esbuild/bin/esbuild"), "executable", { mode: 0o755 });
+    const bin = join(modules, ".bin/esbuild");
+    await symlink("../esbuild/bin/esbuild", bin);
+    const channels = { ALLAGENTS_LOCAL_SOURCE_ROOT: root };
+    const spec: WorkspaceSpec = { sources: [{ type: "local", path: source, destination: "pkg" }] };
+    const resolved = await resolveSources(spec, channels);
+    expect(await resolveSources(spec, channels)).toEqual(resolved);
+    const staging = join(root, "staging");
+    await mkdir(staging);
+    await materializeSources(resolved, staging, DEFAULT_LIMITS, channels);
+    const output = join(staging, "pkg/node_modules/.bin/esbuild");
+    expect(await readlink(output)).toBe("../esbuild/bin/esbuild");
+    expect(await readFile(output, "utf8")).toBe("executable");
+    await symlink("../..", join(modules, ".bin/root"));
+    for (const target of ["root/../escape", "../.git/config", "esbuild", "missing"]) {
+      await rm(bin);
+      await symlink(target, bin);
+      await expect(resolveSources(spec, channels)).rejects.toThrow(/symlink/i);
+    }
+    const changed = join(root, "changed");
+    await mkdir(changed);
+    await expect(materializeSources(resolved, changed, DEFAULT_LIMITS, channels)).rejects.toThrow(
+      /changed/i,
+    );
   });
   test("rejects a symlink ancestor, symlink entry, path escape and special file", async () => {
     const root = await temporary();

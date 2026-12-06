@@ -140,6 +140,59 @@ function frame(
     context: { bustCache: true },
   };
 }
+describe("required tool preflight", () => {
+  test.each(["allowed", "denied", "listed", "wrong result", "wrong arguments"])(
+    "classifies %s before the scored prompt",
+    async (mode) => {
+      const fixture = `import { existsSync, writeFileSync } from "node:fs";
+      import { join } from "node:path";
+      export async function loadApiProvider(id, { options }) {
+      return { async callApi(prompt) {
+        const marker = join(options.config.working_dir, "probe-marker");
+        if (!prompt.startsWith("Call the MCP tool")) return {output: existsSync(marker) ? "contaminated" : "scored"};
+        writeFileSync(marker, "setup");
+        const mode = options.config.model;
+        const item = {type:"mcp_tool_call", server:"browser", tool:"profile", arguments:{ value:mode==="wrong arguments" ? process.env.OTHER_SECRET : process.env.PROBE_SECRET }, status:"completed",
+          result:{isError:mode==="denied",content:[{type:"text",text:mode==="wrong result" ? process.env.OTHER_SECRET : process.env.PROBE_SECRET}]}};
+        return {output:"40 frames",raw:JSON.stringify({items:mode==="listed" ? [] : [item]})};
+      }};
+    }`;
+      const path = await project("promptfoo", fixture);
+      const provider = new Agent({
+        config: {
+          basePath: path,
+          delegate: {
+            id: "openai:codex-sdk",
+            config: { model: mode },
+            env: { PROBE_SECRET: "fixture-private-value", OTHER_SECRET: "fixture-other-private" },
+          },
+          workspace: { sources: [] },
+          requiredToolProbe: {
+            server: "browser",
+            tool: "profile",
+            arguments: { value: "fixture-private-value" },
+            expectedText: "fixture-private-value",
+          },
+        },
+        env: {
+          ALLAGENTS_CACHE_ROOT: join(path, "cache"),
+          ALLAGENTS_WORKSPACE_ROOT: join(path, "runtime"),
+        },
+      });
+      try {
+        const result = await provider.callApi("scored prompt");
+        expect(JSON.stringify(result)).not.toMatch(/fixture-private-value|fixture-other-private/);
+        if (mode === "allowed") expect(result.output).toBe("scored");
+        else {
+          expect(result.error).toMatch(/Required tool preflight failed/);
+          expect(result.output).toBeUndefined();
+        }
+      } finally {
+        await provider.cleanup();
+      }
+    },
+  );
+});
 describe("tool inventory public boundary", () => {
   test("Agent preserves an adapter-certified complete Copilot inventory", async () => {
     const fixture = await readFile(new URL("./fixtures/copilot-sdk.mjs", import.meta.url), "utf8");
@@ -1336,6 +1389,39 @@ describe("workspace provider publication and lifetime", () => {
       await provider.cleanup();
     }
   }, 15_000);
+  onLinux(
+    "prepares a workspace with a link traversing a directory alias before parent components",
+    async () => {
+      const root = await project("promptfoo", native);
+      const source = join(root, "source");
+      await mkdir(join(source, "a/b/c"), { recursive: true });
+      await writeFile(join(source, "file"), "contained");
+      await symlink("a/b/c", join(source, "alias"));
+      await symlink("alias/../../../file", join(source, "link"));
+      const provider = new Agent({
+        config: {
+          basePath: root,
+          delegate: { id: "openai:codex-sdk" },
+          workspace: {
+            sources: [{ type: "local", path: source, destination: "pkg", permissions: "all" }],
+          },
+        },
+        env: {
+          ALLAGENTS_LOCAL_SOURCE_ROOT: root,
+          ALLAGENTS_CACHE_ROOT: join(root, "cache"),
+          ALLAGENTS_WORKSPACE_ROOT: join(root, "runtime"),
+        },
+      });
+      try {
+        const result = await provider.callApi("success");
+        expect(result.error).toBeUndefined();
+        const { workspace } = result.metadata as { workspace: WorkspaceMetadata };
+        expect(await readFile(join(workspace.path, "pkg/link"), "utf8")).toBe("contained");
+      } finally {
+        await provider.cleanup();
+      }
+    },
+  );
   onLinux(
     "reports a host-local skill baseline from actual provider calls without modifying host bytes",
     async () => {

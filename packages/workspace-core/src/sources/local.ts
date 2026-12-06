@@ -1,17 +1,24 @@
 import { createHash } from "node:crypto";
 import { constants, createWriteStream, lstatSync } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
-import { chmod, lstat, open, readdir, realpath } from "node:fs/promises";
+import { chmod, lstat, open, readdir, readlink, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { canonicalJson } from "../config.js";
 import { assertNoSymlinkAncestors } from "../fs.js";
+import { validateLinks } from "../link-inventory.js";
 import type { LocalSource, ResolvedLocalSource, RuntimeChannels, SourceLimits } from "../types.js";
 import type { PhysicalWriter } from "./process.js";
 
 /** A directory entry has no `size`; a regular file always has one, even when empty. */
-export type LocalEntry = { path: string; mode: number; size?: number; digest?: string };
+export type LocalEntry = {
+  path: string;
+  mode: number;
+  size?: number;
+  digest?: string;
+  target?: string;
+};
 type Entry = LocalEntry;
 const snapshots = new WeakMap<ResolvedLocalSource, Entry[]>();
 /** The inventory this provider hashed, used to decide whether merged sources collide. */
@@ -116,8 +123,8 @@ async function walk(
       const path = rel ? `${rel}/${name}` : name;
       const input = `/proc/self/fd/${directory.fd}/${name}`;
       const initial = await lstat(input);
-      if (initial.isSymbolicLink() || (!initial.isDirectory() && !initial.isFile()))
-        throw new Error(`Local source contains symlink or special file: ${path}`);
+      if (!initial.isSymbolicLink() && !initial.isDirectory() && !initial.isFile())
+        throw new Error(`Local source contains special file: ${path}`);
       if (initial.isFile() && initial.nlink !== 1)
         throw new Error(`Local source contains hard-linked file: ${path}`);
       const mode = initial.mode & 0o777;
@@ -126,10 +133,22 @@ async function walk(
         copy &&
         (!expected ||
           expected.mode !== mode ||
-          expected.size !== (initial.isFile() ? initial.size : undefined))
+          (expected.target !== undefined) !== initial.isSymbolicLink() ||
+          expected.size !== (initial.isDirectory() ? undefined : initial.size))
       )
         throw new Error("Local source changed before materialization");
-      if (initial.isDirectory()) {
+      if (initial.isSymbolicLink()) {
+        const raw = await readlink(input, { encoding: "buffer" });
+        const target = raw.toString();
+        if (!Buffer.from(target).equals(raw) || isAbsolute(target))
+          throw new Error(`Unsafe local symlink: ${path}`);
+        if (expected && expected.target !== target)
+          throw new Error("Local source symlink changed before materialization");
+        bytes += raw.length;
+        if (bytes > maximum) throw new Error("Local source exceeds configured byte limit");
+        entries.push({ path, mode, target, size: raw.length });
+        if (copy) await copy.writer.link(join(copy.destination, path), target);
+      } else if (initial.isDirectory()) {
         const child = await open(
           input,
           constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
@@ -232,6 +251,7 @@ async function walk(
   } finally {
     await top.close();
   }
+  validateLinks(entries);
   return entries.sort((a, b) => ordered(a.path, b.path));
 }
 
