@@ -77,6 +77,15 @@
 - Exercise MCP candidate execution and packed consumers with pinned Git fixtures on all platforms; retain the Linux-specific protected local-source case.
 - Extend native-authoring Copilot examples and packed-consumer coverage with three generated turns, interleaved conversation IDs, JSON/YAML files, simplified/shared fixtures, full-prompt versus input/output replay, embedded/literal JSON, `storeOutputAs`, and transform-before-storage variable use on both public providers. Verify the real SDK/CLI local-fixture matrix on stock Promptfoo `0.122.1`, `0.124.1` and `0.125.1`; distinguish engine/provider/SDK provenance, preserve returned-error workspace retention, and isolate the native renderer's literal-block-tag limitation. Deterministic SDK receipts alone do not claim runtime/model proof.
 
+## [1.34.5](https://github.com/allagentsdev/oh-my-promptfoo/compare/v1.34.4...v1.34.5) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** bump bundled ignore to 7.0.17 ([#245](https://github.com/allagentsdev/oh-my-promptfoo/issues/245)) ([445ec67](https://github.com/allagentsdev/oh-my-promptfoo/commit/445ec676cbdd9f77fb1266f8277b94c95ba68762))
+* **deps:** update bundled OpenTelemetry packages ([#243](https://github.com/allagentsdev/oh-my-promptfoo/issues/243)) ([e135bd1](https://github.com/allagentsdev/oh-my-promptfoo/commit/e135bd1b06873dd8d007dbd6aa6c03419696766c))
+* **deps:** validate compatibility with Promptfoo 0.127 ([#249](https://github.com/allagentsdev/oh-my-promptfoo/issues/249)) ([68fcee9](https://github.com/allagentsdev/oh-my-promptfoo/commit/68fcee9453ba3922ac44f993ab3c1a4c527da0d2))
+
 ## [1.34.4](https://github.com/allagentsdev/oh-my-promptfoo/compare/v1.34.3...v1.34.4) (2026-12-02)
 
 
