@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 
 // A fresh process lets the real Promptfoo API 1.9 initialize the host registry,
 // before this package's bundled API readers are loaded.
-const promptfooRequire = createRequire(import.meta.resolve("promptfoo"));
+const promptfooRequire = createRequire(import.meta.resolve("promptfoo-telemetry-compat"));
 const api = promptfooRequire("@opentelemetry/api");
 const { NodeTracerProvider } = promptfooRequire("@opentelemetry/sdk-trace-node");
 const { W3CTraceContextPropagator } = promptfooRequire("@opentelemetry/core");

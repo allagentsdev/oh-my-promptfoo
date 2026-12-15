@@ -21,7 +21,9 @@ if (
 )
   throw new Error("Usage: e2e.ts [--registry VERSION]");
 const repo = resolve(".");
-const promptfooVersion = "0.125.1";
+const promptfooVersion = process.env.OH_MY_PROMPTFOO_E2E_PROMPTFOO_VERSION ?? "0.125.1";
+if (!/^\d+\.\d+\.\d+$/.test(promptfooVersion))
+  throw new Error("OH_MY_PROMPTFOO_E2E_PROMPTFOO_VERSION must be an exact stable version");
 const cwd = await mkdtemp(join(realpathSync(tmpdir()), "allagents-e2e-"));
 const workspaceParent = await mkdtemp(join(realpathSync(tmpdir()), "allagents-e2e-workspaces-"));
 // Local sources must work from the eval config alone, without a runner-supplied boundary.
