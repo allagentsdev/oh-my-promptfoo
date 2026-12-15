@@ -60,8 +60,13 @@ jobs:
   # Runs beside `validate`: it installs the packed package and stock Promptfoo into a
   # clean folder, so its time is mostly npm downloads, which the cache below reuses.
   e2e:
+    name: ${{ matrix.promptfoo == '0.125.1' && 'e2e' || format('e2e · Promptfoo {0}', matrix.promptfoo) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        promptfoo: ["0.125.1", "0.127.0"]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -72,12 +77,14 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.npm
-          # The e2e script pins the Promptfoo and Pi versions it installs.
-          key: npm-e2e-${{ runner.os }}-${{ hashFiles('scripts/e2e.ts') }}
+          # Each consumer installs an exact Promptfoo version.
+          key: npm-e2e-${{ runner.os }}-${{ matrix.promptfoo }}-${{ hashFiles('scripts/e2e.ts') }}
           restore-keys: npm-e2e-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm e2e
+        env:
+          OH_MY_PROMPTFOO_E2E_PROMPTFOO_VERSION: ${{ matrix.promptfoo }}
   copilot-conversations:
     name: Copilot compatibility · Promptfoo ${{ matrix.promptfoo }}
     runs-on: ubuntu-latest

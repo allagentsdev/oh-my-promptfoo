@@ -4,6 +4,7 @@ packages:
 overrides:
   get-uri@8.0.1>basic-ftp: 6.2.4
   "natural@8.2.0>mongoose": 9.13.0
+  "natural@8.2.6>mongoose": 9.13.1
   "hono@4.13.13": 4.13.16
   "@hono/node-server@2.1.5": 2.1.6
   node-forge: github:matthewscottconroy/forge#db05494352dd3c9a5a07c5270333dcc78866cad2
