@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { destination } from "../../workspace-core/src/config.js";
-import { type Delegate, type JsonObject, validateDelegate } from "./config.js";
+import { type Delegate, type JsonObject, type PiDelegate, validateDelegate } from "./config.js";
 import { copilotFailure } from "./copilot-accounting.js";
 import { graderConfig } from "./grader-policy.js";
 import { loadJudge } from "./judge.js";
@@ -17,7 +17,7 @@ import {
 } from "./workspace-evidence.js";
 
 export interface AgentRubricConfig extends BatchedRubricConfig {
-  grader?: Delegate;
+  grader?: Exclude<Delegate, PiDelegate> | (PiDelegate & { config: { noTools?: never } });
   timeoutMs?: number;
   queueTimeoutMs?: number;
   maxPromptBytes?: number;

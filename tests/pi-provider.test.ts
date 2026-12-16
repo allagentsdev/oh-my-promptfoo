@@ -7,7 +7,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { resolve as resolveImport } from "import-meta-resolve";
 import { afterEach, expect, test } from "vitest";
-import { type JsonObject, object } from "../packages/oh-my-promptfoo/src/config";
+import {
+  type JsonObject,
+  object,
+  promptConfig,
+  validateDelegateConfig,
+} from "../packages/oh-my-promptfoo/src/config";
 import {
   type CallFrame,
   MAX_FRAME_BYTES,
@@ -174,6 +179,72 @@ test("Pi discovery and assistant claims alone do not satisfy a skill gate", asyn
   expect(object(result.metadata, "metadata").skillCalls).toEqual([]);
   expect(server.failures).toEqual([]);
 }, 30_000);
+
+test("Pi noTools sends a fresh prompt without tools or workspace instructions", async () => {
+  const path = await workspace();
+  await writeFile(join(path, "AGENTS.md"), "ambient-context-canary");
+  const skill = join(path, ".agents", "skills", "test-skill");
+  await mkdir(skill, { recursive: true });
+  await writeFile(
+    join(skill, "SKILL.md"),
+    "---\nname: test-skill\ndescription: staged-skill-canary\n---\nnot selected",
+  );
+  const server = await modelServer(() => ({ text: "tracking" }));
+  const frame = callFrame(path, server.url);
+  frame.config.noTools = "all";
+  frame.prompt = "Classify deliveries. Where is my shipment?";
+  const result = await runDelegate(frame, {}, 20000);
+  expect(result.error).toBeUndefined();
+  expect(result.output).toBe("tracking");
+  expect(result.metadata).toMatchObject({
+    pi: { skillSupport: false },
+    skillCalls: [],
+    toolInventory: { calls: [] },
+  });
+  expect(server.requests).toHaveLength(1);
+  expect(server.requests[0].tools).toEqual([]);
+  assert.doesNotMatch(
+    JSON.stringify(server.requests),
+    /ambient-context-canary|staged-skill-canary/,
+  );
+  assert.match(JSON.stringify(server.requests), /Classify deliveries/);
+});
+
+test("Pi noTools cannot execute a read requested by the model", async () => {
+  const path = await workspace();
+  await writeFile(join(path, "notes.txt"), "not-for-the-model");
+  const server = await modelServer((request, index) => {
+    assert.deepEqual(request.tools, []);
+    if (!index) return { tools: [{ id: "read-notes", name: "read", args: { path: "notes.txt" } }] };
+    return { text: "finished" };
+  });
+  const frame = callFrame(path, server.url);
+  frame.config.noTools = "all";
+  await runDelegate(frame, {}, 20000);
+  expect(server.failures).toEqual([]);
+  expect(server.requests.length).toBeGreaterThan(0);
+  assert.doesNotMatch(JSON.stringify(server.requests), /not-for-the-model/);
+}, 30000);
+
+test("Pi noTools rejects conflicting tool options including per-prompt overrides", () => {
+  const config = { noTools: "all" };
+  expect(validateDelegateConfig("pi-sdk", config)).toEqual(config);
+  expect(() => validateDelegateConfig("pi-sdk", { noTools: "builtin" })).toThrow();
+  expect(() => validateDelegateConfig("pi-sdk", config, "grader")).toThrow();
+  for (const permissions of [{ filesystem: "write" }, { shell: "allow" }]) {
+    expect(() => validateDelegateConfig("pi-sdk", { ...config, permissions })).toThrow();
+    expect(() =>
+      promptConfig({ prompt: { config: { delegate: { config } } } }, "pi-sdk", { permissions }),
+    ).toThrow();
+    expect(() =>
+      promptConfig(
+        { prompt: { config: { delegate: { config: { permissions } } } } },
+        "pi-sdk",
+        config,
+      ),
+    ).toThrow();
+  }
+});
 
 test("Pi denies write and shell tools by default even if the model asks for them", async () => {
   const path = await workspace();

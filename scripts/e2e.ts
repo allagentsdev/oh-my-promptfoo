@@ -674,6 +674,10 @@ try {
         text: results.some((result) => result.is_error) ? "skill read failed" : "loaded demo skill",
       };
     }
+    if (task.includes("Pi prompt-only")) {
+      if (request.tools.length || results.length) throw Error("Unexpected tool access");
+      return { text: "no tools" };
+    }
     if (task.includes("Pi text-only")) return { text: "I used demo" };
     return {
       tools: [
@@ -713,6 +717,27 @@ try {
     graderVerified: boolean;
   };
   try {
+    const promptOnly = await evaluateFixture("pi-prompt-only", {
+      prompts: ["Pi prompt-only"],
+      providers: [
+        {
+          ...piProvider,
+          config: {
+            ...piProvider.config,
+            delegate: {
+              id: "pi-sdk",
+              config: { ...piProvider.config.delegate.config, noTools: "all" },
+            },
+          },
+        },
+      ],
+      tests: [
+        {
+          assert: [{ type: "equals", value: "no tools" }],
+        },
+      ],
+    });
+    if (promptOnly.stats.successes !== 1) throw Error("Pi prompt-only candidate failed");
     const piSkills = await evaluateFixture(
       "pi-skills",
       {
