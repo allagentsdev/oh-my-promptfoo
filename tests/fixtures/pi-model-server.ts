@@ -8,7 +8,7 @@ export interface PiModelRequest {
   tools: string[];
 }
 export type PiModelReply =
-  | { text: string; chunkSize?: number }
+  | { text: string; chunkSize?: number; stopReason?: "end_turn" | "max_tokens" }
   | { tools: { id: string; name: string; args: JsonObject }[] }
   | { status: number; error: string }
   | { hang: true };
@@ -112,7 +112,10 @@ export async function startPiModelServer(
         event("content_block_stop", { index: 0 });
       }
       event("message_delta", {
-        delta: { stop_reason: "tools" in result ? "tool_use" : "end_turn", stop_sequence: null },
+        delta: {
+          stop_reason: "tools" in result ? "tool_use" : (result.stopReason ?? "end_turn"),
+          stop_sequence: null,
+        },
         usage: { output_tokens: 7 },
       });
       event("message_stop", {});

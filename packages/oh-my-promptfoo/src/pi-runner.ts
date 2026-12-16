@@ -271,6 +271,8 @@ export async function runPi(
           usage.cached += message.usage.cacheRead;
           usage.numRequests++;
           cost += message.usage.cost.total;
+          if (config.noTools === "all" && message.stopReason === "length")
+            streamError ??= "Pi response truncated at the token limit";
           if (message.stopReason === "error" || message.stopReason === "aborted")
             streamError ??= message.errorMessage || `Pi response ${message.stopReason}`;
           jsonSafe(message.content);
