@@ -103,6 +103,7 @@ export async function runPi(
   let output = "";
   let failure: unknown;
   let streamError: string | undefined;
+  let truncatedText: string | undefined;
   let events = 0;
   let eventBytes = 0;
   let cost = 0;
@@ -271,8 +272,6 @@ export async function runPi(
           usage.cached += message.usage.cacheRead;
           usage.numRequests++;
           cost += message.usage.cost.total;
-          if (config.noTools === "all" && message.stopReason === "length")
-            streamError ??= "Pi response truncated at the token limit";
           if (message.stopReason === "error" || message.stopReason === "aborted")
             streamError ??= message.errorMessage || `Pi response ${message.stopReason}`;
           jsonSafe(message.content);
@@ -280,6 +279,11 @@ export async function runPi(
             .filter((part) => part.type === "text")
             .map((part) => part.text)
             .join("");
+          if (config.noTools === "all" && message.stopReason === "length") {
+            // A truncated unsolicited tool request can cause a follow-up turn.
+            truncatedText ??= output;
+            streamError ??= "Pi response truncated at the token limit";
+          }
         }
         if (++events > 100_000) throw new Error("Pi event stream exceeds its bound");
         if (event.type === "tool_execution_start") {
@@ -384,7 +388,7 @@ export async function runPi(
     if (!usage.numRequests && !cost && !metadata.toolInventory.calls.length) throw failure;
     return {
       error: failure instanceof Error ? failure.message : String(failure),
-      ...(output ? { output } : {}),
+      ...((truncatedText ?? output) ? { output: truncatedText ?? output } : {}),
       tokenUsage: usage,
       cost,
       metadata,
