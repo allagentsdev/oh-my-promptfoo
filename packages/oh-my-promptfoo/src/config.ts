@@ -40,8 +40,10 @@ export interface PiDelegate {
     apiKey?: string;
     baseUrl?: string;
     thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
-    permissions?: { filesystem?: "read" | "write"; shell?: "deny" | "allow" };
-  };
+  } & (
+    | { noTools: "all"; permissions?: never }
+    | { noTools?: never; permissions?: { filesystem?: "read" | "write"; shell?: "deny" | "allow" } }
+  );
 }
 export type Delegate = CodexDelegate | ClaudeDelegate | CopilotDelegate | PiDelegate;
 export interface RequiredToolProbe {
@@ -148,6 +150,7 @@ const pi: Record<string, Rule> = {
   apiKey: "string",
   baseUrl: "string",
   thinkingLevel: ["off", "minimal", "low", "medium", "high", "xhigh"],
+  noTools: ["all"],
   permissions: "object",
 };
 
@@ -399,6 +402,10 @@ export function validateDelegateConfig(
       );
   }
   if (id === "pi-sdk") {
+    if (config.noTools === "all" && (scope === "grader" || config.permissions !== undefined))
+      throw new Error(
+        "Pi noTools: all is for candidates only and cannot be combined with permissions",
+      );
     for (const key of ["provider", "model"])
       if (config[key] !== undefined && !(config[key] as string).trim())
         throw new Error(`delegate.config.${key} must be nonempty`);

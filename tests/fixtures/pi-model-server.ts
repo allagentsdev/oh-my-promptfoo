@@ -39,8 +39,9 @@ export async function startPiModelServer(
         if (text.length > 1024 * 1024) throw new Error("Model request exceeds fixture bound");
       }
       const body = object(JSON.parse(text), "model request");
-      if (!Array.isArray(body.messages) || !Array.isArray(body.tools))
-        throw new Error("Model request requires messages and tools");
+      const tools = body.tools === undefined ? [] : body.tools;
+      if (!Array.isArray(body.messages) || !Array.isArray(tools))
+        throw new Error("Model request requires messages and optional tool definitions");
       const parsed: PiModelRequest = {
         messages: body.messages.map((value: unknown) => {
           const message = object(value, "message");
@@ -48,7 +49,7 @@ export async function startPiModelServer(
           return { role: message.role, content: message.content };
         }),
         system: body.system,
-        tools: body.tools.map((value: unknown) => {
+        tools: tools.map((value: unknown) => {
           const tool = object(value, "tool");
           if (typeof tool.name !== "string") throw new Error("Tool name is missing");
           return tool.name;

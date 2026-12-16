@@ -27,7 +27,8 @@ async function resourceLoader(
 ): Promise<ResourceLoader> {
   const skillPaths: string[] = [];
   const agentsFiles: { path: string; content: string }[] = [];
-  if (!frame.readOnly) {
+  const loadWorkspace = !frame.readOnly && frame.config.noTools !== "all";
+  if (loadWorkspace) {
     for (const directory of workspaceSkillDirectories(frame.workingDir)) {
       for (const entry of await readdir(directory, { withFileTypes: true })) {
         if (!entry.isDirectory()) continue;
@@ -43,9 +44,9 @@ async function resourceLoader(
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
   }
-  const skills = frame.readOnly
-    ? { skills: [], diagnostics: [] }
-    : sdk.loadSkills({ cwd: frame.workingDir, agentDir, skillPaths, includeDefaults: false });
+  const skills = loadWorkspace
+    ? sdk.loadSkills({ cwd: frame.workingDir, agentDir, skillPaths, includeDefaults: false })
+    : { skills: [], diagnostics: [] };
   const extensions = { extensions: [], errors: [], runtime: sdk.createExtensionRuntime() };
   return {
     getExtensions: () => extensions,
@@ -232,8 +233,9 @@ export async function runPi(
       ...(config.thinkingLevel
         ? { thinkingLevel: config.thinkingLevel as CreateAgentSessionOptions["thinkingLevel"] }
         : {}),
-      tools: activeTools,
-      customTools,
+      ...(config.noTools === "all"
+        ? { noTools: "all" as const }
+        : { tools: activeTools, customTools }),
       resourceLoader: resources,
       sessionManager: sdk.SessionManager.inMemory(frame.workingDir),
       settingsManager: sdk.SettingsManager.inMemory({
@@ -245,6 +247,8 @@ export async function runPi(
         enableSkillCommands: false,
       }),
     }));
+    if (config.noTools === "all" && session.getActiveToolNames().length !== 0)
+      throw new Error("Pi activated tools in a tool-free session");
     const meter = (payload: string) => {
       eventBytes += Buffer.byteLength(payload);
       if (eventBytes > MAX_FRAME_BYTES) throw new Error("Pi event stream exceeds its bound");
@@ -365,7 +369,12 @@ export async function runPi(
   }
   if (failure || signal.aborted) inventory.incomplete("execution-incomplete");
   const metadata = {
-    pi: { sdkVersion: SDK_VERSION, provider, model: modelId, skillSupport: true },
+    pi: {
+      sdkVersion: SDK_VERSION,
+      provider,
+      model: modelId,
+      skillSupport: config.noTools !== "all",
+    },
     skillCalls,
     toolInventory: inventory.finish(),
   };

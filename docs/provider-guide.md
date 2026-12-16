@@ -456,6 +456,13 @@ Permissions default to `{ filesystem: read, shell: deny }`, exposing `read` and
 `ls` for file inspection and directory discovery. Filesystem `write` and shell
 `allow` are explicit opt-ins. These tool restrictions are not an OS sandbox.
 
+For a prompt-only candidate, set `delegate.config.noTools: all` instead of
+`permissions`. Pi advertises no tools to the model and does not load staged
+`AGENTS.md` or discover skills. Put any instructions you want to compare in
+the rendered prompt explicitly. This does not count as an observed skill read.
+The workspace is still prepared and the model endpoint is still called.
+`noTools` is not a sandbox and does not apply to `agentAssert` graders.
+
 Each call uses in-memory sessions, settings, credentials and model catalogs,
 plus a private temporary agent directory removed after execution. Pi loads no global/project
 extensions, hooks, settings, model files, or global auth, and discovers no
