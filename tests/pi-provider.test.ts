@@ -210,6 +210,37 @@ test("Pi noTools sends a fresh prompt without tools or workspace instructions", 
   assert.match(JSON.stringify(server.requests), /Classify deliveries/);
 });
 
+test("Pi noTools reports truncated text as an error and retains usage", async () => {
+  const path = await workspace();
+  const server = await modelServer(() => ({ text: "partial answer", stopReason: "max_tokens" }));
+  const frame = callFrame(path, server.url);
+  frame.config.noTools = "all";
+  const result = await runDelegate(frame, {}, 20_000);
+  expect(result.error).toMatch(/token limit/i);
+  expect(result.output).toBe("partial answer");
+  expect(result.tokenUsage).toMatchObject({ completion: 7, numRequests: 1 });
+  expect(server.requests).toHaveLength(1);
+  expect(server.failures).toEqual([]);
+}, 30_000);
+
+test("Pi noTools preserves the first truncated answer even if a tool request triggers another turn", async () => {
+  const path = await workspace();
+  const server = await modelServer((_, i) =>
+    i === 0
+      ? {
+          partialText: "partial",
+          tools: [{ id: "read", name: "read", args: { path: "notes.txt" } }],
+        }
+      : { text: "later reply" },
+  );
+  const frame = callFrame(path, server.url);
+  frame.config.noTools = "all";
+  const result = await runDelegate(frame, {}, 20000);
+  expect(result.error).toMatch(/token limit/i);
+  expect(result.output).toBe("partial");
+  expect(server.failures).toEqual([]);
+}, 30000);
+
 test("Pi noTools cannot execute a read requested by the model", async () => {
   const path = await workspace();
   await writeFile(join(path, "notes.txt"), "not-for-the-model");

@@ -460,6 +460,8 @@ For a prompt-only candidate, set `delegate.config.noTools: all` instead of
 `permissions`. Pi advertises no tools to the model and does not load staged
 `AGENTS.md` or discover skills. Put any instructions you want to compare in
 the rendered prompt explicitly. This does not count as an observed skill read.
+If the model stops at its token limit, the prompt-only candidate reports an
+error and retains any partial text and usage as evidence, not a completed answer.
 The workspace is still prepared and the model endpoint is still called.
 `noTools` is not a sandbox and does not apply to `agentAssert` graders.
 

@@ -8,8 +8,8 @@ export interface PiModelRequest {
   tools: string[];
 }
 export type PiModelReply =
-  | { text: string; chunkSize?: number }
-  | { tools: { id: string; name: string; args: JsonObject }[] }
+  | { text: string; chunkSize?: number; stopReason?: "end_turn" | "max_tokens" }
+  | { tools: { id: string; name: string; args: JsonObject }[]; partialText?: string }
   | { status: number; error: string }
   | { hang: true };
 export interface PiModelServer {
@@ -90,7 +90,16 @@ export async function startPiModelServer(
       });
       if ("hang" in result) return;
       if ("tools" in result) {
-        for (const [index, tool] of result.tools.entries()) {
+        if (result.partialText) {
+          event("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+          event("content_block_delta", {
+            index: 0,
+            delta: { type: "text_delta", text: result.partialText },
+          });
+          event("content_block_stop", { index: 0 });
+        }
+        for (const [i, tool] of result.tools.entries()) {
+          const index = i + (result.partialText ? 1 : 0);
           event("content_block_start", {
             index,
             content_block: { type: "tool_use", id: tool.id, name: tool.name, input: {} },
@@ -112,7 +121,15 @@ export async function startPiModelServer(
         event("content_block_stop", { index: 0 });
       }
       event("message_delta", {
-        delta: { stop_reason: "tools" in result ? "tool_use" : "end_turn", stop_sequence: null },
+        delta: {
+          stop_reason:
+            "tools" in result
+              ? result.partialText
+                ? "max_tokens"
+                : "tool_use"
+              : (result.stopReason ?? "end_turn"),
+          stop_sequence: null,
+        },
         usage: { output_tokens: 7 },
       });
       event("message_stop", {});
