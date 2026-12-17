@@ -465,6 +465,37 @@ error and retains any partial text and usage as evidence, not a completed answer
 The workspace is still prepared and the model endpoint is still called.
 `noTools` is not a sandbox and does not apply to `agentAssert` graders.
 
+For a candidate with an explicit tool set, set `delegate.config.toolModule: tools.mjs`.
+The path is relative to the evaluation directory and must resolve inside it.
+Export a `createTools({ cwd })` function returning a nonempty array of Pi SDK
+tool definitions, synchronously or asynchronously. For example:
+
+```js
+export function createTools() {
+  return [
+    {
+      name: "lookup",
+      label: "Lookup",
+      description: "Look up a sample key",
+      parameters: { type: "object", properties: { key: { type: "string" } }, required: ["key"] },
+      async execute(_id, { key }) {
+        return {
+          content: [{ type: "text", text: key === "demo" ? "found" : "missing" }],
+          details: {},
+        };
+      },
+    },
+  ];
+}
+```
+
+The module runs once per call in the delegate process. Treat it and its imports
+as trusted executable code with the process's permissions. `cwd` is the staged
+workspace. Pi exposes only the returned tools, skips workspace instructions
+and skill discovery, and reports token-limit stops as errors. Tool names must
+be unique literal identifiers. You cannot combine this option with `noTools`
+or `permissions`, override it per prompt, or use it with a grader.
+
 Each call uses in-memory sessions, settings, credentials and model catalogs,
 plus a private temporary agent directory removed after execution. Pi loads no global/project
 extensions, hooks, settings, model files, or global auth, and discovers no

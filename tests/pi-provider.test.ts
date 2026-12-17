@@ -559,3 +559,104 @@ test("Pi missing credentials cannot inherit ambient keys or leave private SDK st
   expect(result.error).toMatch(/No Pi credentials/);
   expect(result.entries).toEqual([]);
 }, 30_000);
+
+async function toolFrame(url: string) {
+  const frame = callFrame(await workspace(), url);
+  frame.basePath = await mkdtemp(join(resolve("."), ".pi-suite-"));
+  roots.push(frame.basePath);
+  frame.config.toolModule = "tools.mjs";
+  return frame;
+}
+
+test("Pi advertises and runs only the suite tools, even when asked to read a file", async () => {
+  const server = await modelServer((request, index) => {
+    assert.deepEqual(request.tools, ["lookup"]);
+    if (!index)
+      return {
+        tools: [
+          { id: "first", name: "lookup", args: { key: "a" } },
+          { id: "second", name: "read", args: { path: "AGENTS.md" } },
+        ],
+      };
+    const results = toolResults(request);
+    assert.match(JSON.stringify(results), /found-a/);
+    assert.ok(results.find((r) => r.tool_use_id === "second")?.is_error);
+    return { text: "done" };
+  });
+  const frame = await toolFrame(server.url);
+  await writeFile(join(frame.workingDir, "AGENTS.md"), "secret-workspace-instruction");
+  await writeFile(join(frame.workingDir, "tools.mjs"), 'throw new Error("wrong module")');
+  await writeFile(
+    join(frame.basePath, "tools.mjs"),
+    `
+    import { writeFile } from "node:fs/promises";
+    import { join } from "node:path";
+    export function createTools({cwd}) {
+      return [{
+        name: "lookup", label: "Lookup", description: "Look up a key",
+        parameters: {type:"object", properties:{key:{type:"string"}}, required:["key"]},
+        async execute(id, {key}) {
+          await writeFile(join(cwd, "seen"), key);
+          return {content:[{type:"text", text:"found-" + key}], details:{}};
+        },
+      }];
+    }`,
+  );
+  const result = await runDelegate(frame, {}, 20000);
+  expect(server.failures).toEqual([]);
+  expect(result.error).toBeUndefined();
+  expect(result.output).toBe("done");
+  expect(server.requests).toHaveLength(2);
+  expect(JSON.stringify(server.requests)).not.toContain("secret-workspace-instruction");
+  expect(await readFile(join(frame.workingDir, "seen"), "utf8")).toBe("a");
+  expect(result.metadata).toMatchObject({
+    pi: { skillSupport: false },
+    toolInventory: {
+      calls: expect.arrayContaining([
+        expect.objectContaining({ name: "lookup", arguments: { key: "a" }, success: true }),
+      ]),
+    },
+  });
+}, 30000);
+
+test("Pi tool modules must stay inside the suite and explicitly define tools", async () => {
+  const server = await modelServer(() => ({ text: "unexpected" }));
+  const frame = await toolFrame(server.url);
+  const path = join(frame.basePath, "tools.mjs");
+  const outside = join(frame.workingDir, "outside.mjs");
+  await writeFile(outside, 'throw new Error("imported outside code")');
+  await symlink(outside, path);
+  await expect(runDelegate(frame, {}, 20000)).rejects.toThrow(/inside the evaluation directory/);
+  await rm(path);
+  for (const [source, message] of [
+    ["export default []", /export createTools/],
+    ["export const createTools = () => []", /nonempty array/],
+    ['export const createTools = () => [{ name:"*", execute(){} }]', /unique literal names/],
+    [
+      'const t = { name:"a", execute(){} }; export const createTools = () => [t,t]',
+      /unique literal names/,
+    ],
+  ] as const) {
+    await writeFile(path, source);
+    await expect(runDelegate(frame, {}, 20000)).rejects.toThrow(message);
+  }
+  expect(server.requests).toEqual([]);
+}, 60000);
+
+test("Pi tool modules are constructor-only, mutually exclusive and unavailable to graders", () => {
+  const config = { toolModule: "lib/tools.mjs" };
+  expect(validateDelegateConfig("pi-sdk", config)).toEqual(config);
+  expect(() => validateDelegateConfig("pi-sdk", config, "grader")).toThrow();
+  for (const toolModule of ["../tools.mjs", "/tools.mjs", "tools.js"]) {
+    expect(() => validateDelegateConfig("pi-sdk", { toolModule })).toThrow();
+  }
+  for (const overrides of [{ noTools: "all" }, { permissions: { filesystem: "write" } }]) {
+    expect(() => validateDelegateConfig("pi-sdk", { ...config, ...overrides })).toThrow();
+    expect(() =>
+      promptConfig({ prompt: { config: { delegate: { config: overrides } } } }, "pi-sdk", config),
+    ).toThrow();
+  }
+  expect(() =>
+    promptConfig({ prompt: { config: { delegate: { config } } } }, "pi-sdk", {}),
+  ).toThrow(/constructor-only/);
+});

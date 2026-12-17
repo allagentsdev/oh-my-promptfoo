@@ -41,8 +41,13 @@ export interface PiDelegate {
     baseUrl?: string;
     thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
   } & (
-    | { noTools: "all"; permissions?: never }
-    | { noTools?: never; permissions?: { filesystem?: "read" | "write"; shell?: "deny" | "allow" } }
+    | { noTools: "all"; permissions?: never; toolModule?: never }
+    | { toolModule: string; noTools?: never; permissions?: never }
+    | {
+        noTools?: never;
+        toolModule?: never;
+        permissions?: { filesystem?: "read" | "write"; shell?: "deny" | "allow" };
+      }
   );
 }
 export type Delegate = CodexDelegate | ClaudeDelegate | CopilotDelegate | PiDelegate;
@@ -151,6 +156,7 @@ const pi: Record<string, Rule> = {
   baseUrl: "string",
   thinkingLevel: ["off", "minimal", "low", "medium", "high", "xhigh"],
   noTools: ["all"],
+  toolModule: "string",
   permissions: "object",
 };
 
@@ -402,6 +408,12 @@ export function validateDelegateConfig(
       );
   }
   if (id === "pi-sdk") {
+    if (config.toolModule !== undefined) {
+      if (scope === "grader" || config.noTools !== undefined || config.permissions !== undefined)
+        throw new Error("Pi toolModule is candidate-only and replaces noTools and permissions");
+      if (!destination(config.toolModule).endsWith(".mjs"))
+        throw new Error("Pi toolModule must be a relative .mjs file");
+    }
     if (config.noTools === "all" && (scope === "grader" || config.permissions !== undefined))
       throw new Error(
         "Pi noTools: all is for candidates only and cannot be combined with permissions",
@@ -597,7 +609,12 @@ export function promptConfig(context: unknown, id: DelegateId, original: JsonObj
   );
   if (p.delegate === undefined) return original;
   const d = closed(p.delegate, ["config"], "prompt.config.delegate");
-  if (d.config && Object.hasOwn(object(d.config, "prompt.config.delegate.config"), "timeoutMs"))
-    throw new Error("prompt.config.delegate.config.timeoutMs is constructor-only");
+  if (d.config) {
+    const overrides = object(d.config, "prompt.config.delegate.config");
+    for (const key of id === "pi-sdk" ? ["timeoutMs", "toolModule"] : ["timeoutMs"]) {
+      if (Object.hasOwn(overrides, key))
+        throw new Error(`prompt.config.delegate.config.${key} is constructor-only`);
+    }
+  }
   return validateDelegateConfig(id, { ...original, ...validateDelegateConfig(id, d.config ?? {}) });
 }
