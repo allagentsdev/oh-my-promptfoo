@@ -41,11 +41,11 @@ export interface PiDelegate {
     baseUrl?: string;
     thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
   } & (
-    | { noTools: "all"; permissions?: never; toolModule?: never }
-    | { toolModule: string; noTools?: never; permissions?: never }
+    | { noTools: "all"; permissions?: never; tools?: never }
+    | { tools: string; noTools?: never; permissions?: never }
     | {
         noTools?: never;
-        toolModule?: never;
+        tools?: never;
         permissions?: { filesystem?: "read" | "write"; shell?: "deny" | "allow" };
       }
   );
@@ -156,7 +156,7 @@ const pi: Record<string, Rule> = {
   baseUrl: "string",
   thinkingLevel: ["off", "minimal", "low", "medium", "high", "xhigh"],
   noTools: ["all"],
-  toolModule: "string",
+  tools: "string",
   permissions: "object",
 };
 
@@ -334,6 +334,16 @@ function validateEndpoint(value: unknown): void {
     throw new Error("provider.baseUrl must be HTTP(S) without embedded credentials");
   if (p.azure !== undefined) fields(p.azure, { apiVersion: "string" }, "provider.azure");
 }
+export function piToolsPath(ref: unknown): string {
+  if (typeof ref !== "string" || !ref.startsWith("file://") || !ref.endsWith(".mjs"))
+    throw new Error("The Pi tools option requires a file:// reference to a .mjs module");
+  try {
+    return destination(ref.slice("file://".length).replace(/^\.\//, ""));
+  } catch {
+    throw new Error("Pi tools must use a path relative to the evaluation directory");
+  }
+}
+
 export function validateDelegateConfig(
   id: DelegateId,
   value: unknown,
@@ -408,18 +418,12 @@ export function validateDelegateConfig(
       );
   }
   if (id === "pi-sdk") {
-    if (config.toolModule !== undefined) {
+    if (config.tools !== undefined) {
       if (scope === "grader" || config.noTools !== undefined || config.permissions !== undefined)
-        throw new Error("Pi toolModule is candidate-only and replaces noTools and permissions");
-      try {
-        destination(config.toolModule);
-      } catch {
         throw new Error(
-          "Pi toolModule must be a normalized path relative to the evaluation directory",
+          "The Pi tools option is candidate-only and replaces noTools and permissions",
         );
-      }
-      if (!String(config.toolModule).endsWith(".mjs"))
-        throw new Error("Pi toolModule must be a relative .mjs file");
+      piToolsPath(config.tools);
     }
     if (config.noTools === "all" && (scope === "grader" || config.permissions !== undefined))
       throw new Error(
@@ -618,7 +622,7 @@ export function promptConfig(context: unknown, id: DelegateId, original: JsonObj
   const d = closed(p.delegate, ["config"], "prompt.config.delegate");
   if (d.config) {
     const overrides = object(d.config, "prompt.config.delegate.config");
-    for (const key of id === "pi-sdk" ? ["timeoutMs", "toolModule"] : ["timeoutMs"]) {
+    for (const key of id === "pi-sdk" ? ["timeoutMs", "tools"] : ["timeoutMs"]) {
       if (Object.hasOwn(overrides, key))
         throw new Error(`prompt.config.delegate.config.${key} is constructor-only`);
     }

@@ -465,37 +465,49 @@ error and retains any partial text and usage as evidence, not a completed answer
 The workspace is still prepared and the model endpoint is still called.
 `noTools` is not a sandbox and does not apply to `agentAssert` graders.
 
-For a candidate with an explicit tool set, set `delegate.config.toolModule: tools.mjs`.
-Use a normalized path relative to the evaluation directory (no leading `./` or
-`..` segments). The file must resolve inside that directory.
-Export a `createTools({ cwd })` function returning a nonempty array of Pi SDK
-tool definitions, synchronously or asynchronously. For example:
+For a candidate with an explicit tool set, use the same file reference and
+default array export as [Promptfoo's OpenAI Agents provider](https://www.promptfoo.dev/docs/providers/openai-agents/).
+Use Pi SDK tool definitions inside the array.
 
-```js
-export function createTools() {
-  return [
-    {
-      name: "lookup",
-      label: "Lookup",
-      description: "Look up a sample key",
-      parameters: { type: "object", properties: { key: { type: "string" } }, required: ["key"] },
-      async execute(_id, { key }) {
-        return {
-          content: [{ type: "text", text: key === "demo" ? "found" : "missing" }],
-          details: {},
-        };
-      },
-    },
-  ];
-}
+```yaml
+providers:
+  - id: package:oh-my-promptfoo/providers:Agent
+    config:
+      workspace: { sources: [] }
+      delegate:
+        id: pi-sdk
+        config:
+          provider: anthropic
+          model: claude-sonnet-4-5
+          tools: file://./tools.mjs
 ```
 
-The module runs once per call in the delegate process. Treat it and its imports
-as trusted executable code with the process's permissions. `cwd` is the staged
-workspace. Pi exposes only the returned tools, skips workspace instructions
-and skill discovery, and reports token-limit stops as errors. Tool names must
-be unique literal identifiers. You cannot combine this option with `noTools`
-or `permissions`, override it per prompt, or use it with a grader.
+```js
+// tools.mjs
+export default [
+  {
+    name: "lookup",
+    label: "Lookup",
+    description: "Look up a sample key",
+    parameters: { type: "object", properties: { key: { type: "string" } }, required: ["key"] },
+    async execute(_id, { key }) {
+      return {
+        content: [{ type: "text", text: key === "demo" ? "found" : "missing" }],
+        details: {},
+      };
+    },
+  },
+];
+```
+
+Supply credentials as usual. The `.mjs` file must resolve inside the evaluation
+directory. Each call imports it in a fresh delegate process whose working
+directory is the staged workspace. Treat the module and its imports as trusted
+executable code with the process's permissions. Pi exposes only these tools,
+skips workspace instructions and skill discovery, and reports token-limit stops
+as errors. Use a nonempty array with unique literal names. You cannot combine
+`tools` with `noTools` or `permissions`, override it per prompt, or use it with
+a grader.
 
 Each call uses in-memory sessions, settings, credentials and model catalogs,
 plus a private temporary agent directory removed after execution. Pi loads no global/project

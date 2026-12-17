@@ -19,7 +19,7 @@ import {
 export interface AgentRubricConfig extends BatchedRubricConfig {
   grader?:
     | Exclude<Delegate, PiDelegate>
-    | (PiDelegate & { config: { noTools?: never; toolModule?: never } });
+    | (PiDelegate & { config: { noTools?: never; tools?: never } });
   timeoutMs?: number;
   queueTimeoutMs?: number;
   maxPromptBytes?: number;

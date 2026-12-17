@@ -564,7 +564,7 @@ async function toolFrame(url: string) {
   const frame = callFrame(await workspace(), url);
   frame.basePath = await mkdtemp(join(resolve("."), ".pi-suite-"));
   roots.push(frame.basePath);
-  frame.config.toolModule = "tools.mjs";
+  frame.config.tools = "file://./tools.mjs";
   return frame;
 }
 
@@ -590,17 +590,14 @@ test("Pi advertises and runs only the suite tools, even when asked to read a fil
     join(frame.basePath, "tools.mjs"),
     `
     import { writeFile } from "node:fs/promises";
-    import { join } from "node:path";
-    export function createTools({cwd}) {
-      return [{
+    export default [{
         name: "lookup", label: "Lookup", description: "Look up a key",
         parameters: {type:"object", properties:{key:{type:"string"}}, required:["key"]},
         async execute(id, {key}) {
-          await writeFile(join(cwd, "seen"), key);
+          await writeFile("seen", key);
           return {content:[{type:"text", text:"found-" + key}], details:{}};
         },
-      }];
-    }`,
+    }];`,
   );
   const result = await runDelegate(frame, {}, 20000);
   expect(server.failures).toEqual([]);
@@ -629,13 +626,10 @@ test("Pi tool modules must stay inside the suite and explicitly define tools", a
   await expect(runDelegate(frame, {}, 20000)).rejects.toThrow(/inside the evaluation directory/);
   await rm(path);
   for (const [source, message] of [
-    ["export default []", /export createTools/],
-    ["export const createTools = () => []", /nonempty array/],
-    ['export const createTools = () => [{ name:"*", execute(){} }]', /unique literal names/],
-    [
-      'const t = { name:"a", execute(){} }; export const createTools = () => [t,t]',
-      /unique literal names/,
-    ],
+    ["export const tools = []", /default-export/],
+    ["export default []", /nonempty array/],
+    ['export default [{ name:"*", execute(){} }]', /unique literal names/],
+    ['const t = { name:"a", execute(){} }; export default [t,t]', /unique literal names/],
   ] as const) {
     await writeFile(path, source);
     await expect(runDelegate(frame, {}, 20000)).rejects.toThrow(message);
@@ -644,11 +638,16 @@ test("Pi tool modules must stay inside the suite and explicitly define tools", a
 }, 60000);
 
 test("Pi tool modules are constructor-only, mutually exclusive and unavailable to graders", () => {
-  const config = { toolModule: "lib/tools.mjs" };
+  const config = { tools: "file://lib/tools.mjs" };
   expect(validateDelegateConfig("pi-sdk", config)).toEqual(config);
   expect(() => validateDelegateConfig("pi-sdk", config, "grader")).toThrow();
-  for (const toolModule of ["./tools.mjs", "../tools.mjs", "/tools.mjs", "tools.js"]) {
-    expect(() => validateDelegateConfig("pi-sdk", { toolModule })).toThrow(/toolModule/);
+  for (const tools of [
+    "tools.mjs",
+    "file://../tools.mjs",
+    "file:///tools.mjs",
+    "file://tools.js",
+  ]) {
+    expect(() => validateDelegateConfig("pi-sdk", { tools })).toThrow(/tools/);
   }
   for (const overrides of [{ noTools: "all" }, { permissions: { filesystem: "write" } }]) {
     expect(() => validateDelegateConfig("pi-sdk", { ...config, ...overrides })).toThrow();

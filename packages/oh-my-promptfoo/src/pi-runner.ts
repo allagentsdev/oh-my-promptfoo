@@ -10,7 +10,7 @@ import type {
   ResourceLoader,
 } from "@earendil-works/pi-coding-agent";
 import { resolve as resolveImport } from "import-meta-resolve";
-import type { JsonObject } from "./config.js";
+import { type JsonObject, piToolsPath } from "./config.js";
 import { graderConfig, graderReadScope } from "./grader-policy.js";
 import { type CallFrame, jsonSafe, MAX_FRAME_BYTES, redact, resolvePeer } from "./protocol.js";
 import { observedSkillRead, type SkillCall, workspaceSkillDirectories } from "./skill-evidence.js";
@@ -20,13 +20,13 @@ type PiSdk = typeof PiSdkModule;
 const SDK_VERSION = "1.5.2";
 
 function usesBuiltinTools(config: JsonObject) {
-  return config.noTools !== "all" && config.toolModule === undefined;
+  return config.noTools !== "all" && config.tools === undefined;
 }
 
 // Explicit executable suite code, never a file selected by the model or the staged workspace.
 async function loadToolModule(frame: CallFrame, path: string) {
   const root = await realpath(frame.basePath);
-  const file = await realpath(join(root, path));
+  const file = await realpath(join(root, piToolsPath(path)));
   const offset = relative(root, file);
   if (
     isAbsolute(offset) ||
@@ -34,14 +34,11 @@ async function loadToolModule(frame: CallFrame, path: string) {
     !file.endsWith(".mjs") ||
     !(await stat(file)).isFile()
   )
-    throw new Error("Pi toolModule must resolve to a .mjs file inside the evaluation directory");
-  const { createTools } = await import(pathToFileURL(file).href);
-  if (typeof createTools !== "function") throw new Error("Pi toolModule must export createTools");
-  const tools: NonNullable<CreateAgentSessionOptions["customTools"]> = await createTools({
-    cwd: frame.workingDir,
-  });
+    throw new Error("Pi tools must resolve to a .mjs file inside the evaluation directory");
+  const { default: tools }: { default: NonNullable<CreateAgentSessionOptions["customTools"]> } =
+    await import(pathToFileURL(file).href);
   if (!Array.isArray(tools) || tools.length === 0)
-    throw new Error("Pi createTools must return a nonempty array");
+    throw new Error("Pi tools module must default-export a nonempty array");
   const names = new Set<string>();
   for (const tool of tools) {
     if (
@@ -262,8 +259,8 @@ export async function runPi(
     // Pi's heterogeneous tool array erases schema-specific renderer types; the schema and executor remain paired.
     const customTools = [trackedRead, list] as unknown as CreateAgentSessionOptions["customTools"];
     const selected =
-      typeof config.toolModule === "string"
-        ? await loadToolModule(frame, config.toolModule)
+      typeof config.tools === "string"
+        ? await loadToolModule(frame, config.tools)
         : config.noTools === "all"
           ? { noTools: "all" as const, tools: [] }
           : { tools: activeTools, customTools };
