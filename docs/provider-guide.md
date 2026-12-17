@@ -465,6 +465,50 @@ error and retains any partial text and usage as evidence, not a completed answer
 The workspace is still prepared and the model endpoint is still called.
 `noTools` is not a sandbox and does not apply to `agentAssert` graders.
 
+For a candidate with an explicit tool set, use the same file reference and
+default array export as [Promptfoo's OpenAI Agents provider](https://www.promptfoo.dev/docs/providers/openai-agents/).
+Use Pi SDK tool definitions inside the array.
+
+```yaml
+providers:
+  - id: package:oh-my-promptfoo/providers:Agent
+    config:
+      workspace: { sources: [] }
+      delegate:
+        id: pi-sdk
+        config:
+          provider: anthropic
+          model: claude-sonnet-4-5
+          tools: file://./tools.mjs
+```
+
+```js
+// tools.mjs
+export default [
+  {
+    name: "lookup",
+    label: "Lookup",
+    description: "Look up a sample key",
+    parameters: { type: "object", properties: { key: { type: "string" } }, required: ["key"] },
+    async execute(_id, { key }) {
+      return {
+        content: [{ type: "text", text: key === "demo" ? "found" : "missing" }],
+        details: {},
+      };
+    },
+  },
+];
+```
+
+Supply credentials as usual. The `.mjs` file must resolve inside the evaluation
+directory. Each call imports it in a fresh delegate process whose working
+directory is the staged workspace. Treat the module and its imports as trusted
+executable code with the process's permissions. Pi exposes only these tools,
+skips workspace instructions and skill discovery, and reports token-limit stops
+as errors. Use a nonempty array with unique literal names. You cannot combine
+`tools` with `noTools` or `permissions`, override it per prompt, or use it with
+a grader.
+
 Each call uses in-memory sessions, settings, credentials and model catalogs,
 plus a private temporary agent directory removed after execution. Pi loads no global/project
 extensions, hooks, settings, model files, or global auth, and discovers no

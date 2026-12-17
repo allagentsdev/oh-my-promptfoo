@@ -223,23 +223,43 @@ test("Pi noTools reports truncated text as an error and retains usage", async ()
   expect(server.failures).toEqual([]);
 }, 30_000);
 
-test("Pi noTools preserves the first truncated answer even if a tool request triggers another turn", async () => {
-  const path = await workspace();
-  const server = await modelServer((_, i) =>
-    i === 0
-      ? {
-          partialText: "partial",
-          tools: [{ id: "read", name: "read", args: { path: "notes.txt" } }],
-        }
-      : { text: "later reply" },
-  );
-  const frame = callFrame(path, server.url);
-  frame.config.noTools = "all";
-  const result = await runDelegate(frame, {}, 20000);
-  expect(result.error).toMatch(/token limit/i);
-  expect(result.output).toBe("partial");
-  expect(server.failures).toEqual([]);
-}, 30000);
+test.each(["noTools", "custom"])(
+  "Pi %s never executes a truncated request or accepts a later reply",
+  async (mode) => {
+    const server = await modelServer((_, i) =>
+      i === 0
+        ? {
+            partialText: "partial",
+            tools: [{ id: "one", name: "lookup", args: {} }],
+          }
+        : { text: "later reply" },
+    );
+    const frame =
+      mode === "noTools" ? callFrame(await workspace(), server.url) : await toolFrame(server.url);
+    if (mode === "noTools") {
+      frame.config.noTools = "all";
+    } else {
+      await writeFile(
+        join(frame.basePath, "tools.mjs"),
+        `
+      import { writeFile } from "node:fs/promises";
+      export default [{
+        name:"lookup", label:"Lookup", description:"Look up a key",
+        parameters:{type:"object", properties:{}},
+        async execute() { await writeFile("executed", "yes"); }
+      }];`,
+      );
+    }
+    const result = await runDelegate(frame, {}, 20000);
+    expect(result.error).toMatch(/token limit/i);
+    expect(result.output).toBe("partial");
+    await expect(access(join(frame.workingDir, "executed"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    expect(server.failures).toEqual([]);
+  },
+  30000,
+);
 
 test("Pi noTools cannot execute a read requested by the model", async () => {
   const path = await workspace();
@@ -559,3 +579,103 @@ test("Pi missing credentials cannot inherit ambient keys or leave private SDK st
   expect(result.error).toMatch(/No Pi credentials/);
   expect(result.entries).toEqual([]);
 }, 30_000);
+
+async function toolFrame(url: string) {
+  const frame = callFrame(await workspace(), url);
+  frame.basePath = await mkdtemp(join(resolve("."), ".pi-suite-"));
+  roots.push(frame.basePath);
+  frame.config.tools = "file://./tools.mjs";
+  return frame;
+}
+
+test("Pi advertises and runs only the suite tools, even when asked to read a file", async () => {
+  const server = await modelServer((request, index) => {
+    assert.deepEqual(request.tools, ["lookup"]);
+    if (!index)
+      return {
+        tools: [
+          { id: "first", name: "lookup", args: { key: "a" } },
+          { id: "second", name: "read", args: { path: "AGENTS.md" } },
+        ],
+      };
+    const results = toolResults(request);
+    assert.match(JSON.stringify(results), /found-a/);
+    assert.ok(results.find((r) => r.tool_use_id === "second")?.is_error);
+    return { text: "done" };
+  });
+  const frame = await toolFrame(server.url);
+  await writeFile(join(frame.workingDir, "AGENTS.md"), "secret-workspace-instruction");
+  await writeFile(join(frame.workingDir, "tools.mjs"), 'throw new Error("wrong module")');
+  await writeFile(
+    join(frame.basePath, "tools.mjs"),
+    `
+    import { writeFile } from "node:fs/promises";
+    export default [{
+        name: "lookup", label: "Lookup", description: "Look up a key",
+        parameters: {type:"object", properties:{key:{type:"string"}}, required:["key"]},
+        async execute(id, {key}) {
+          await writeFile("seen", key);
+          return {content:[{type:"text", text:"found-" + key}], details:{}};
+        },
+    }];`,
+  );
+  const result = await runDelegate(frame, {}, 20000);
+  expect(server.failures).toEqual([]);
+  expect(result.error).toBeUndefined();
+  expect(result.output).toBe("done");
+  expect(server.requests).toHaveLength(2);
+  expect(JSON.stringify(server.requests)).not.toContain("secret-workspace-instruction");
+  expect(await readFile(join(frame.workingDir, "seen"), "utf8")).toBe("a");
+  expect(result.metadata).toMatchObject({
+    pi: { skillSupport: false },
+    toolInventory: {
+      calls: expect.arrayContaining([
+        expect.objectContaining({ name: "lookup", arguments: { key: "a" }, success: true }),
+      ]),
+    },
+  });
+}, 30000);
+
+test("Pi tool modules must stay inside the suite and explicitly define tools", async () => {
+  const server = await modelServer(() => ({ text: "unexpected" }));
+  const frame = await toolFrame(server.url);
+  const path = join(frame.basePath, "tools.mjs");
+  const outside = join(frame.workingDir, "outside.mjs");
+  await writeFile(outside, 'throw new Error("imported outside code")');
+  await symlink(outside, path);
+  await expect(runDelegate(frame, {}, 20000)).rejects.toThrow(/inside the evaluation directory/);
+  await rm(path);
+  for (const [source, message] of [
+    ["export const tools = []", /default-export/],
+    ["export default []", /nonempty array/],
+    ['export default [{ name:"*", execute(){} }]', /unique literal names/],
+    ['const t = { name:"a", execute(){} }; export default [t,t]', /unique literal names/],
+  ] as const) {
+    await writeFile(path, source);
+    await expect(runDelegate(frame, {}, 20000)).rejects.toThrow(message);
+  }
+  expect(server.requests).toEqual([]);
+}, 60000);
+
+test("Pi tool modules are constructor-only, mutually exclusive and unavailable to graders", () => {
+  const config = { tools: "file://lib/tools.mjs" };
+  expect(validateDelegateConfig("pi-sdk", config)).toEqual(config);
+  expect(() => validateDelegateConfig("pi-sdk", config, "grader")).toThrow();
+  for (const tools of [
+    "tools.mjs",
+    "file://../tools.mjs",
+    "file:///tools.mjs",
+    "file://tools.js",
+  ]) {
+    expect(() => validateDelegateConfig("pi-sdk", { tools })).toThrow(/tools/);
+  }
+  for (const overrides of [{ noTools: "all" }, { permissions: { filesystem: "write" } }]) {
+    expect(() => validateDelegateConfig("pi-sdk", { ...config, ...overrides })).toThrow();
+    expect(() =>
+      promptConfig({ prompt: { config: { delegate: { config: overrides } } } }, "pi-sdk", config),
+    ).toThrow();
+  }
+  expect(() =>
+    promptConfig({ prompt: { config: { delegate: { config } } } }, "pi-sdk", {}),
+  ).toThrow(/constructor-only/);
+});

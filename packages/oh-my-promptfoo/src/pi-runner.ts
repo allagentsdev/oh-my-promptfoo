@@ -1,6 +1,6 @@
-import { access, lstat, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { access, lstat, mkdtemp, readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type * as PiSdkModule from "@earendil-works/pi-coding-agent";
 import type {
@@ -10,7 +10,7 @@ import type {
   ResourceLoader,
 } from "@earendil-works/pi-coding-agent";
 import { resolve as resolveImport } from "import-meta-resolve";
-import type { JsonObject } from "./config.js";
+import { type JsonObject, piToolsPath } from "./config.js";
 import { graderConfig, graderReadScope } from "./grader-policy.js";
 import { type CallFrame, jsonSafe, MAX_FRAME_BYTES, redact, resolvePeer } from "./protocol.js";
 import { observedSkillRead, type SkillCall, workspaceSkillDirectories } from "./skill-evidence.js";
@@ -18,6 +18,40 @@ import { ToolInventoryBuilder } from "./tool-inventory.js";
 
 type PiSdk = typeof PiSdkModule;
 const SDK_VERSION = "1.5.2";
+
+function usesBuiltinTools(config: JsonObject) {
+  return config.noTools !== "all" && config.tools === undefined;
+}
+
+// Explicit executable suite code, never a file selected by the model or the staged workspace.
+async function loadToolModule(frame: CallFrame, path: string) {
+  const root = await realpath(frame.basePath);
+  const file = await realpath(join(root, piToolsPath(path)));
+  const offset = relative(root, file);
+  if (
+    isAbsolute(offset) ||
+    offset.startsWith(`..${sep}`) ||
+    !file.endsWith(".mjs") ||
+    !(await stat(file)).isFile()
+  )
+    throw new Error("Pi tools must resolve to a .mjs file inside the evaluation directory");
+  const { default: tools }: { default: NonNullable<CreateAgentSessionOptions["customTools"]> } =
+    await import(pathToFileURL(file).href);
+  if (!Array.isArray(tools) || tools.length === 0)
+    throw new Error("Pi tools module must default-export a nonempty array");
+  const names = new Set<string>();
+  for (const tool of tools) {
+    if (
+      typeof tool?.name !== "string" ||
+      !/^[a-zA-Z0-9_][a-zA-Z0-9_-]*$/.test(tool.name) ||
+      names.has(tool.name) ||
+      typeof tool.execute !== "function"
+    )
+      throw new Error("Pi custom tools require unique literal names and an executor");
+    names.add(tool.name);
+  }
+  return { tools: [...names], customTools: tools, noTools: "builtin" as const };
+}
 
 /** Supply only staged resources; the default loader also discovers executable extensions. */
 async function resourceLoader(
@@ -27,7 +61,7 @@ async function resourceLoader(
 ): Promise<ResourceLoader> {
   const skillPaths: string[] = [];
   const agentsFiles: { path: string; content: string }[] = [];
-  const loadWorkspace = !frame.readOnly && frame.config.noTools !== "all";
+  const loadWorkspace = !frame.readOnly && usesBuiltinTools(frame.config);
   if (loadWorkspace) {
     for (const directory of workspaceSkillDirectories(frame.workingDir)) {
       for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -224,6 +258,12 @@ export async function runPi(
     };
     // Pi's heterogeneous tool array erases schema-specific renderer types; the schema and executor remain paired.
     const customTools = [trackedRead, list] as unknown as CreateAgentSessionOptions["customTools"];
+    const selected =
+      typeof config.tools === "string"
+        ? await loadToolModule(frame, config.tools)
+        : config.noTools === "all"
+          ? { noTools: "all" as const, tools: [] }
+          : { tools: activeTools, customTools };
     const resources = await resourceLoader(sdk, frame, agentDir);
     signal.throwIfAborted();
     ({ session } = await sdk.createAgentSession({
@@ -234,9 +274,7 @@ export async function runPi(
       ...(config.thinkingLevel
         ? { thinkingLevel: config.thinkingLevel as CreateAgentSessionOptions["thinkingLevel"] }
         : {}),
-      ...(config.noTools === "all"
-        ? { noTools: "all" as const }
-        : { tools: activeTools, customTools }),
+      ...selected,
       resourceLoader: resources,
       sessionManager: sdk.SessionManager.inMemory(frame.workingDir),
       settingsManager: sdk.SettingsManager.inMemory({
@@ -248,8 +286,14 @@ export async function runPi(
         enableSkillCommands: false,
       }),
     }));
-    if (config.noTools === "all" && session.getActiveToolNames().length !== 0)
-      throw new Error("Pi activated tools in a tool-free session");
+    if (!usesBuiltinTools(config)) {
+      const active = session.getActiveToolNames();
+      if (
+        active.length !== selected.tools.length ||
+        !selected.tools.every((name) => active.includes(name))
+      )
+        throw new Error("Pi active tools differ from the requested set");
+    }
     const meter = (payload: string) => {
       eventBytes += Buffer.byteLength(payload);
       if (eventBytes > MAX_FRAME_BYTES) throw new Error("Pi event stream exceeds its bound");
@@ -279,7 +323,7 @@ export async function runPi(
             .filter((part) => part.type === "text")
             .map((part) => part.text)
             .join("");
-          if (config.noTools === "all" && message.stopReason === "length") {
+          if (!usesBuiltinTools(config) && message.stopReason === "length") {
             // A truncated unsolicited tool request can cause a follow-up turn.
             truncatedText ??= output;
             streamError ??= "Pi response truncated at the token limit";
@@ -379,7 +423,7 @@ export async function runPi(
       sdkVersion: SDK_VERSION,
       provider,
       model: modelId,
-      skillSupport: config.noTools !== "all",
+      skillSupport: usesBuiltinTools(config),
     },
     skillCalls,
     toolInventory: inventory.finish(),

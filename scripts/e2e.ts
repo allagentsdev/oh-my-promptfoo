@@ -637,6 +637,14 @@ try {
   const piModel = await startPiModelServer((request) => {
     const results = toolResults(request);
     const task = JSON.stringify(request.messages[0]?.content);
+    if (task.includes("Pi custom tool")) {
+      if (request.tools.join(",") !== "lookup") throw Error("Unexpected Pi tools");
+      if (!results.length)
+        return { tools: [{ id: "pi-lookup", name: "lookup", args: { key: "sample" } }] };
+      if (results[0].is_error || !JSON.stringify(results).includes("found-sample"))
+        throw Error("Pi did not return the lookup result");
+      return { text: "verified lookup" };
+    }
     if (task.includes("AGENT_ASSERT_PI_E2E")) {
       const listed = results.find((result) => result.tool_use_id === "pi-grader-list");
       if (!listed)
@@ -738,6 +746,44 @@ try {
       ],
     });
     if (promptOnly.stats.successes !== 1) throw Error("Pi prompt-only candidate failed");
+    await writeFile(
+      join(cwd, "tools.mjs"),
+      `export default [{
+      name: "lookup", label: "Lookup", description: "Look up a key",
+      parameters: {type:"object", properties:{key:{type:"string"}}, required:["key"]},
+      async execute(id, { key }) {
+        return {content: [{type:"text", text:"found-" + key}], details:{}};
+      },
+    }];`,
+    );
+    const custom = await evaluateFixture("pi-tools", {
+      tracing: { enabled: true },
+      prompts: ["Pi custom tool"],
+      providers: [
+        {
+          ...piProvider,
+          config: {
+            ...piProvider.config,
+            delegate: {
+              id: "pi-sdk",
+              config: { ...piProvider.config.delegate.config, tools: "file://./tools.mjs" },
+            },
+          },
+        },
+      ],
+      tests: [
+        {
+          assert: [
+            { type: "equals", value: "verified lookup" },
+            {
+              type: "trajectory:tool-args-match",
+              value: { name: "lookup", args: { key: "sample" } },
+            },
+          ],
+        },
+      ],
+    });
+    if (custom.stats.successes !== 1) throw Error("Pi custom tool or trajectory failed");
     const piSkills = await evaluateFixture(
       "pi-skills",
       {
