@@ -77,6 +77,13 @@
 - Exercise MCP candidate execution and packed consumers with pinned Git fixtures on all platforms; retain the Linux-specific protected local-source case.
 - Extend native-authoring Copilot examples and packed-consumer coverage with three generated turns, interleaved conversation IDs, JSON/YAML files, simplified/shared fixtures, full-prompt versus input/output replay, embedded/literal JSON, `storeOutputAs`, and transform-before-storage variable use on both public providers. Verify the real SDK/CLI local-fixture matrix on stock Promptfoo `0.122.1`, `0.124.1` and `0.125.1`; distinguish engine/provider/SDK provenance, preserve returned-error workspace retention, and isolate the native renderer's literal-block-tag limitation. Deterministic SDK receipts alone do not claim runtime/model proof.
 
+## [1.36.0](https://github.com/allagentsdev/oh-my-promptfoo/compare/v1.35.1...v1.36.0) (2026-12-17)
+
+
+### Features
+
+* **pi:** run only explicit suite tools in candidate sessions ([#254](https://github.com/allagentsdev/oh-my-promptfoo/issues/254)) ([9b2394f](https://github.com/allagentsdev/oh-my-promptfoo/commit/9b2394fff8a2e597eb2643af6fa716d468073d67))
+
 ## [1.35.1](https://github.com/allagentsdev/oh-my-promptfoo/compare/v1.35.0...v1.35.1) (2026-12-16)
 
 
