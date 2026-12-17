@@ -466,7 +466,8 @@ The workspace is still prepared and the model endpoint is still called.
 `noTools` is not a sandbox and does not apply to `agentAssert` graders.
 
 For a candidate with an explicit tool set, set `delegate.config.toolModule: tools.mjs`.
-The path is relative to the evaluation directory and must resolve inside it.
+Use a normalized path relative to the evaluation directory (no leading `./` or
+`..` segments). The file must resolve inside that directory.
 Export a `createTools({ cwd })` function returning a nonempty array of Pi SDK
 tool definitions, synchronously or asynchronously. For example:
 

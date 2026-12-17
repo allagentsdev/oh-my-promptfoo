@@ -647,8 +647,8 @@ test("Pi tool modules are constructor-only, mutually exclusive and unavailable t
   const config = { toolModule: "lib/tools.mjs" };
   expect(validateDelegateConfig("pi-sdk", config)).toEqual(config);
   expect(() => validateDelegateConfig("pi-sdk", config, "grader")).toThrow();
-  for (const toolModule of ["../tools.mjs", "/tools.mjs", "tools.js"]) {
-    expect(() => validateDelegateConfig("pi-sdk", { toolModule })).toThrow();
+  for (const toolModule of ["./tools.mjs", "../tools.mjs", "/tools.mjs", "tools.js"]) {
+    expect(() => validateDelegateConfig("pi-sdk", { toolModule })).toThrow(/toolModule/);
   }
   for (const overrides of [{ noTools: "all" }, { permissions: { filesystem: "write" } }]) {
     expect(() => validateDelegateConfig("pi-sdk", { ...config, ...overrides })).toThrow();

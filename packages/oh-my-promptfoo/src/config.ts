@@ -411,7 +411,14 @@ export function validateDelegateConfig(
     if (config.toolModule !== undefined) {
       if (scope === "grader" || config.noTools !== undefined || config.permissions !== undefined)
         throw new Error("Pi toolModule is candidate-only and replaces noTools and permissions");
-      if (!destination(config.toolModule).endsWith(".mjs"))
+      try {
+        destination(config.toolModule);
+      } catch {
+        throw new Error(
+          "Pi toolModule must be a normalized path relative to the evaluation directory",
+        );
+      }
+      if (!String(config.toolModule).endsWith(".mjs"))
         throw new Error("Pi toolModule must be a relative .mjs file");
     }
     if (config.noTools === "all" && (scope === "grader" || config.permissions !== undefined))

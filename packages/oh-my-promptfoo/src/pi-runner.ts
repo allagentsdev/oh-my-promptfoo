@@ -19,6 +19,10 @@ import { ToolInventoryBuilder } from "./tool-inventory.js";
 type PiSdk = typeof PiSdkModule;
 const SDK_VERSION = "1.5.2";
 
+function usesBuiltinTools(config: JsonObject) {
+  return config.noTools !== "all" && config.toolModule === undefined;
+}
+
 // Explicit executable suite code, never a file selected by the model or the staged workspace.
 async function loadToolModule(frame: CallFrame, path: string) {
   const root = await realpath(frame.basePath);
@@ -60,8 +64,7 @@ async function resourceLoader(
 ): Promise<ResourceLoader> {
   const skillPaths: string[] = [];
   const agentsFiles: { path: string; content: string }[] = [];
-  const loadWorkspace =
-    !frame.readOnly && frame.config.noTools !== "all" && frame.config.toolModule === undefined;
+  const loadWorkspace = !frame.readOnly && usesBuiltinTools(frame.config);
   if (loadWorkspace) {
     for (const directory of workspaceSkillDirectories(frame.workingDir)) {
       for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -286,7 +289,7 @@ export async function runPi(
         enableSkillCommands: false,
       }),
     }));
-    if (config.toolModule !== undefined || config.noTools === "all") {
+    if (!usesBuiltinTools(config)) {
       const active = session.getActiveToolNames();
       if (
         active.length !== selected.tools.length ||
@@ -323,10 +326,7 @@ export async function runPi(
             .filter((part) => part.type === "text")
             .map((part) => part.text)
             .join("");
-          if (
-            (config.noTools === "all" || config.toolModule !== undefined) &&
-            message.stopReason === "length"
-          ) {
+          if (!usesBuiltinTools(config) && message.stopReason === "length") {
             // A truncated unsolicited tool request can cause a follow-up turn.
             truncatedText ??= output;
             streamError ??= "Pi response truncated at the token limit";
@@ -426,7 +426,7 @@ export async function runPi(
       sdkVersion: SDK_VERSION,
       provider,
       model: modelId,
-      skillSupport: config.noTools !== "all" && config.toolModule === undefined,
+      skillSupport: usesBuiltinTools(config),
     },
     skillCalls,
     toolInventory: inventory.finish(),
