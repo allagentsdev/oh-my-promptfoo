@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { test } from "vitest";
 import { llmAssert } from "../packages/oh-my-promptfoo/src/assertions";
+import { Fallback } from "../packages/oh-my-promptfoo/src/fallback";
 import type { JudgeResponse } from "../packages/oh-my-promptfoo/src/judge";
 
 const components = [
@@ -14,7 +15,7 @@ const vars = { color: "blue" };
 const levels = ["No description", "Names the color", "Describes the {{ color }} shape"];
 const detail = { metric: "detail", value: "How detailed is the description?", levels };
 
-test("both public Promptfoo peers send the candidate and all rendered questions in one request", async () => {
+test("both Promptfoo peers automatically batch questions for typesafe: judges", async () => {
   const requests: unknown[] = [];
   const replies: unknown[] = [];
   const server = createServer(async (request, response) => {
@@ -50,12 +51,11 @@ test("both public Promptfoo peers send the candidate and all rendered questions 
         const result = await llmAssert(state, {
           vars,
           config: {
-            ...config,
             scoring: "graded",
             threshold: 0.8,
             components: [{ ...components[0], threshold: 0.75 }, detail],
           },
-          test: { options: { provider } },
+          test: { options: { provider: { text: provider } } },
         });
         const questions = {
           color: { type: "noul", instructions: "The shape is blue." },
@@ -140,6 +140,64 @@ function judge(...replies: (JudgeResponse | Error)[]) {
   };
   return { calls, provider };
 }
+
+const chatReply = {
+  output: { components: components.map(({ metric }) => ({ metric, score: 1, reason: "OK" })) },
+};
+const decisionReply = { output: { color: { noul: 1 }, shape: { noul: 1 } } };
+
+test("the selected judge ID determines the format, regardless of display label", async () => {
+  const decisions = judge(decisionReply);
+  const chat = judge(chatReply);
+  const typeSafe = { ...decisions.provider, id: () => "typesafe:my-deployment", label: "primary" };
+  const other = {
+    ...chat.provider,
+    id: () => "custom:typesafe:jev-latest",
+    label: "typesafe:jev-latest",
+  };
+  const grade = (own: unknown, shared: unknown) =>
+    llmAssert("candidate", {
+      vars,
+      config: { components, provider: own },
+      test: { options: { provider: shared } },
+    });
+
+  const direct = await grade(typeSafe, other);
+  assert.equal(direct.metadata.judge, "primary");
+  assert.equal(direct.pass, true);
+  assert.equal(decisions.calls[0].prompt, "candidate");
+  assert.equal((await grade(other, typeSafe)).pass, true);
+  assert.equal(JSON.parse(chat.calls[0].prompt)[0].role, "system");
+});
+
+test("explicit decisionModel wins and fallback chains use their own ID", async () => {
+  const { calls, provider } = judge(chatReply, chatReply, decisionReply);
+  const typeSafe = { ...provider, id: () => "typesafe:custom" };
+  const chain = new Fallback({ config: { providers: [typeSafe] } });
+  const grade = (provider: unknown, decisionModel?: boolean) =>
+    llmAssert("candidate", { vars, config: { components, provider, decisionModel } });
+
+  assert.equal((await grade(typeSafe, false)).pass, true);
+  assert.equal(JSON.parse(calls[0].prompt)[0].role, "system");
+  assert.equal((await grade(chain)).pass, true);
+  assert.equal(calls[1].prompt, calls[0].prompt);
+  assert.equal((await grade(chain, true)).pass, true);
+  assert.equal(calls[2].prompt, "candidate");
+});
+
+test("a bare typesafe: ID selects decision validation before making any request", async () => {
+  await assert.rejects(
+    llmAssert("candidate", {
+      vars,
+      config: { components, provider: "typesafe:jev-latest", workspaceEvidence: true },
+    }),
+    /decisionModel does not support workspaceEvidence/,
+  );
+  await assert.rejects(
+    llmAssert("candidate", { config: { components: [] } }),
+    /unique named components/,
+  );
+});
 
 test("binary converts probabilities to checklist scores and graded defaults to a 0.5 bar", async () => {
   const output = { color: { noul: 0.5 }, shape: { noul: 0.49 } };

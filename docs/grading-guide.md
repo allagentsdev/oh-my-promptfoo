@@ -421,10 +421,10 @@ to `agentAssert`.
 
 ### Decision models
 
-Use `decisionModel: true` on `llmAssert` to grade several criteria in one
-request through [Promptfoo's TypeSafe provider](https://www.promptfoo.dev/docs/providers/typesafe/).
-For a single criterion, you can use Promptfoo's native `llm-rubric`.
-Choosing a judge alone keeps `llmAssert`'s usual chat prompt.
+When the judge's provider ID starts with `typesafe:`, `llmAssert` sends all
+criteria in one request through [Promptfoo's TypeSafe provider](https://www.promptfoo.dev/docs/providers/typesafe/).
+The judge's display label has no effect. For a single criterion, you can
+also use Promptfoo's native `llm-rubric`.
 
 Suppose a support reply should state the refund window and explain how to
 request a refund. The first check is yes/no (Noul). The second gives partial
@@ -438,7 +438,6 @@ defaultTest:
     - type: javascript
       value: package:oh-my-promptfoo/assertions:llmAssert
       config:
-        decisionModel: true
         scoring: graded
         threshold: 0.7
         components:
@@ -494,10 +493,16 @@ provider:
 
 Put `levels` on individual components and set thresholds on the assertion
 or components. The provider's native `llm-rubric` settings for these fields
-do not apply to direct questions. All judges in a fallback chain must accept
-the same question types. Decision mode rejects `rubricPrompt` and enabled
-`workspaceEvidence`. Set `workspaceEvidence: false` on this assertion if
-the suite enables it by default.
+do not apply to direct questions. Decision mode rejects `rubricPrompt` and
+enabled `workspaceEvidence`. Set `workspaceEvidence: false` on this assertion
+if the suite enables it by default.
+
+For a custom judge or a fallback chain, set `config.decisionModel: true`
+to send questions explicitly. `llmAssert` checks only the selected provider's
+ID, so every judge in the chain must accept the same question types.
+Set `config.decisionModel: false` to force the chat prompt if your judge
+supports it. On oh-my-promptfoo 1.37.0, even `typesafe:` judges need
+`config.decisionModel: true`.
 
 ### Text judges
 

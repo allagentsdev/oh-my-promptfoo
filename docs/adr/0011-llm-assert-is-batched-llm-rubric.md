@@ -68,7 +68,9 @@ Batching had cost a parity point. Each `llm-rubric` assertion carries its own `t
 
 ## Amendment: decision models (2026-12-19)
 
-With [`decisionModel: true`](../grading-guide.md#decision-models), `llmAssert`
+`llmAssert` selects [decision mode](../grading-guide.md#decision-models)
+when the resolved judge's ID starts with `typesafe:`. An explicit
+`config.decisionModel` overrides that choice. In decision mode, `llmAssert`
 passes the candidate as state and a question per metric to Promptfoo's public
 provider. Native `llm-rubric` asks one question per request. Direct questions
 let a batch mix yes/no checks with ordered scales while preserving per-metric

@@ -127,7 +127,7 @@ export interface PreparedRubric extends PreparedComponents {
   user: string;
 }
 
-export type RubricContext = { config?: BatchedRubricConfig; vars?: Record<string, unknown> };
+type RubricContext = { config?: BatchedRubricConfig; vars?: Record<string, unknown> };
 
 export function prepareCriteria(output: unknown, context?: RubricContext) {
   const config = context?.config;
@@ -202,22 +202,17 @@ export function prepareCriteria(output: unknown, context?: RubricContext) {
     threshold: scoring === "binary" ? 1 : (component.threshold ?? config.threshold),
   }));
   const answer = typeof output === "string" ? output : (JSON.stringify(output) ?? "undefined");
-  return { answer, components: prepared, totalWeight, scoring, rubricPrompt };
+  return { answer, components: prepared, totalWeight, scoring, rubricPrompt, vars };
 }
 
+export type PreparedCriteria = ReturnType<typeof prepareCriteria>;
+
 export function prepareRubric(
-  output: unknown,
-  context?: RubricContext,
+  { answer, components, totalWeight, scoring, rubricPrompt }: PreparedCriteria,
   workspace = false,
 ): PreparedRubric {
-  const { answer, components, totalWeight, scoring, rubricPrompt } = prepareCriteria(
-    output,
-    context,
-  );
   if (components.some((component) => component.levels !== undefined))
-    throw new Error(
-      "Component levels require llmAssert with decisionModel: true and scoring: graded",
-    );
+    throw new Error("Component levels require llmAssert with a decision model and scoring: graded");
   // Checklist rules apply by default. Explicit graded mode leaves the scoring scale
   // to the suite. Domain-specific evidence rules stay in rubricPrompt.
   const scoringRule =

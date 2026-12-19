@@ -4,6 +4,7 @@ import {
   type BatchedRubricConfig,
   gradeRubric,
   type PreparedRubric,
+  prepareCriteria,
   prepareRubric,
 } from "./rubric-contract.js";
 import {
@@ -40,7 +41,7 @@ export {
 export interface LlmAssertConfig extends BatchedRubricConfig {
   /** A judge for this assertion only, in any shape `options.provider` takes. */
   provider?: unknown;
-  /** Ask one Noul or Score question per metric against the candidate output. */
+  /** Override decision grading, which defaults to true for typesafe: judge IDs. */
   decisionModel?: boolean;
   workspaceEvidence?: WorkspaceEvidenceOption;
 }
@@ -121,16 +122,22 @@ export async function llmAssert(output: unknown, context?: LlmAssertionContext) 
   const decision = context?.config?.decisionModel;
   if (decision !== undefined && typeof decision !== "boolean")
     throw new Error("llmAssert config.decisionModel must be a boolean");
+  const criteria = prepareCriteria(output, context);
+  const spec = judgeSpec(context);
+  // Promptfoo gives every provider it loads the eval's base path, the directory its own
+  // grader resolves judges from; the provider under test carries it to package code.
+  const basePath = context?.provider?.config?.basePath;
+  const judge = await loadJudge(spec, typeof basePath === "string" ? { basePath } : {});
   const option = context?.config?.workspaceEvidence ?? context?.test?.options?.workspaceEvidence;
   const includeEvidence = option !== undefined && option !== false;
   let evidence: CapturedWorkspaceEvidence | undefined;
   let request: ReturnType<typeof prepareDecision> | ReturnType<typeof chatRequest>;
-  if (decision) {
+  if (decision ?? judge.id().startsWith("typesafe:")) {
     if (includeEvidence)
       throw new Error("llmAssert decisionModel does not support workspaceEvidence");
-    request = prepareDecision(output, context);
+    request = prepareDecision(criteria);
   } else {
-    const rubric = prepareRubric(output, context);
+    const rubric = prepareRubric(criteria);
     if (includeEvidence) {
       try {
         evidence = await workspaceEvidence(option, context);
@@ -150,11 +157,6 @@ export async function llmAssert(output: unknown, context?: LlmAssertionContext) 
     }
     request = chatRequest(rubric);
   }
-  const spec = judgeSpec(context);
-  // Promptfoo gives every provider it loads the eval's base path, the directory its own
-  // grader resolves judges from; the provider under test carries it to package code.
-  const basePath = context?.provider?.config?.basePath;
-  const judge = await loadJudge(spec, typeof basePath === "string" ? { basePath } : {});
   const { prompt, rendered, verdict } = request;
   const result = await gradeRubric(request, rendered, async (attempt) => {
     // A provider that throws (no API key, unknown id) fails the row, as in llm-rubric.

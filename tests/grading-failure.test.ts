@@ -3,10 +3,10 @@ import { test } from "vitest";
 import { llmAssert } from "../packages/oh-my-promptfoo/src/assertions";
 import type { JudgeResponse } from "../packages/oh-my-promptfoo/src/judge";
 import { Fallback } from "../packages/oh-my-promptfoo/src/providers";
-import { gradeRubric, prepareRubric } from "../packages/oh-my-promptfoo/src/rubric-contract";
+import { gradeRubric, prepareCriteria } from "../packages/oh-my-promptfoo/src/rubric-contract";
 
 const components = [{ metric: "accuracy", value: "Ground every claim" }];
-const rubric = () => prepareRubric("candidate answer", { config: { components } });
+const rubric = () => prepareCriteria("candidate answer", { config: { components } });
 const reason = 'Observed {balanced} braces and a quote: "grounded"';
 const verdict = JSON.stringify({
   components: [{ metric: "accuracy", pass: true, score: 1, reason }],
