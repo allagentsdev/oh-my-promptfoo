@@ -11,9 +11,12 @@ const components = [
 ];
 const config = { decisionModel: true, components };
 const vars = { color: "blue" };
+const levels = ["No description", "Names the color", "Describes the {{ color }} shape"];
+const detail = { metric: "detail", value: "How detailed is the description?", levels };
 
 test("both public Promptfoo peers send the candidate and all rendered questions in one request", async () => {
   const requests: unknown[] = [];
+  const replies: unknown[] = [];
   const server = createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
@@ -26,7 +29,7 @@ test("both public Promptfoo peers send the candidate and all rendered questions 
     response.end(
       JSON.stringify({
         model: data.model,
-        answers: { shape: { noul: 0.25 }, color: { noul: 0.75 } },
+        answers: replies.shift() ?? { detail: { score: 1.43 }, color: { noul: 0.75 } },
         usage: { input_tokens: 8, output_tokens: 2 },
       }),
     );
@@ -50,13 +53,17 @@ test("both public Promptfoo peers send the candidate and all rendered questions 
             ...config,
             scoring: "graded",
             threshold: 0.8,
-            components: [{ ...components[0], threshold: 0.75 }, components[1]],
+            components: [{ ...components[0], threshold: 0.75 }, detail],
           },
           test: { options: { provider } },
         });
         const questions = {
           color: { type: "noul", instructions: "The shape is blue." },
-          shape: { type: "noul", instructions: components[1].value },
+          detail: {
+            type: "score",
+            instructions: detail.value,
+            criteria: ["No description", "Names the color", "Describes the blue shape"],
+          },
         };
         assert.deepEqual(requests.splice(0), [{ url: "/v1/systemone", state, model, questions }]);
         assert.equal(result.metadata.judge, id);
@@ -66,9 +73,9 @@ test("both public Promptfoo peers send the candidate and all rendered questions 
           questions,
         });
         assert.equal(result.pass, false);
-        assert.equal(result.score, 0.625);
-        assert.deepEqual(result.namedScores, { color: 0.75, shape: 0.25 });
-        assert.deepEqual(result.namedScoreWeights, { color: 3, shape: 1 });
+        assert.equal(result.score, (3 * 0.75 + 0.715) / 4);
+        assert.deepEqual(result.namedScores, { color: 0.75, detail: 0.715 });
+        assert.deepEqual(result.namedScoreWeights, { color: 3, detail: 1 });
         assert.deepEqual(
           result.componentResults.map(({ pass, assertion }) => [
             assertion.metric,
@@ -77,7 +84,7 @@ test("both public Promptfoo peers send the candidate and all rendered questions 
           ]),
           [
             ["color", 0.75, true],
-            ["shape", 0.8, false],
+            ["detail", 0.8, false],
           ],
         );
         assert.deepEqual(result.tokensUsed, {
@@ -87,6 +94,31 @@ test("both public Promptfoo peers send the candidate and all rendered questions 
           cached: 0,
           numRequests: 1,
         });
+
+        const context = {
+          config: {
+            ...config,
+            scoring: "graded" as const,
+            provider,
+            components: [components[0], detail],
+          },
+          vars,
+        };
+        // Missing keys are provider errors. Promptfoo discards usage for that reply.
+        replies.push({ color: { noul: 1 } });
+        const missing = await llmAssert(`Missing ${JSON.stringify(state)}`, context);
+        assert.equal(requests.splice(0).length, 1);
+        assert.equal(missing.metadata.graderError, true);
+        assert.deepEqual(missing.componentResults, []);
+        assert.equal(missing.tokensUsed?.numRequests, 1);
+        assert.equal(missing.tokensUsed?.total, 0);
+        // An out-of-range score reaches our decoder. The retry counts both attempts.
+        replies.push({ color: { noul: 1 }, detail: { score: 3 } });
+        const recovered = await llmAssert(`Retry ${JSON.stringify(state)}`, context);
+        assert.equal(requests.splice(0).length, 2);
+        assert.equal(recovered.pass, true);
+        assert.equal(recovered.tokensUsed?.numRequests, 2);
+        assert.equal(recovered.tokensUsed?.total, 20);
       }
     }
   } finally {
@@ -125,6 +157,77 @@ test("binary converts probabilities to checklist scores and graded defaults to a
   assert.equal(result.componentResults[1].assertion.threshold, 0.5);
   const lower = await llmAssert("candidate", { config: { ...graded, threshold: 0.49 }, vars });
   assert.equal(lower.pass, true);
+});
+
+test("Score uses the native normalized value for thresholds including both endpoints", async () => {
+  const component = { ...detail, levels: ["Absent", "Low", "Medium", "High"] };
+  for (const [raw, score] of [
+    [0, 0],
+    [1, 0.333333],
+    [2, 0.666667],
+    [3, 1],
+  ]) {
+    const { provider } = judge({ output: { detail: { score: raw } } });
+    const result = await llmAssert("candidate", {
+      config: {
+        decisionModel: true,
+        scoring: "graded",
+        provider,
+        components: [{ ...component, threshold: score }],
+      },
+    });
+    assert.equal(result.pass, true);
+    assert.equal(result.score, score);
+    assert.equal(
+      result.componentResults[0].reason,
+      `Score ${raw} on levels 0-3 (${score} normalized) >= threshold ${score}`,
+    );
+  }
+});
+
+test("Score requires a finite position on the requested scale", async () => {
+  for (const answer of [
+    { noul: 0.9 },
+    { score: -1 },
+    { score: 2.1 },
+    { score: "1" },
+    { score: NaN },
+  ]) {
+    const output = { detail: answer };
+    const { provider } = judge({ output }, { output });
+    const result = await llmAssert("candidate", {
+      config: { decisionModel: true, scoring: "graded", provider, components: [detail] },
+      vars,
+    });
+    assert.equal(result.metadata.graderError, true);
+    assert.deepEqual(result.componentResults, []);
+  }
+});
+
+test("levels require graded decision mode and at least two nonempty rendered strings", async () => {
+  const { provider, calls } = judge();
+  for (const options of [
+    { decisionModel: false },
+    { scoring: "binary" as const },
+    ...[null, "bad", [], ["only"], ["low", 1], ["low", "{{ blank }}"]].map((levels) => ({
+      components: [{ ...detail, levels: levels as string[] }],
+    })),
+  ]) {
+    await assert.rejects(
+      llmAssert("candidate", {
+        config: {
+          decisionModel: true,
+          scoring: "graded",
+          components: [detail],
+          provider,
+          ...options,
+        },
+        vars: { ...vars, blank: " " },
+      }),
+      /levels/,
+    );
+  }
+  assert.deepEqual(calls, []);
 });
 
 test("invalid decisions never produce partial grades or fall back to chat parsing", async () => {

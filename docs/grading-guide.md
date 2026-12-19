@@ -395,7 +395,7 @@ assert:
 
 In graded mode, a component's own `threshold` (0 to 1) overrides
 `config.threshold`. A component without either relies on the judge's verdict.
-[Decision models](#decision-models) return probabilities and use a default
+[Decision models](#decision-models) return numbers and use a default
 cutoff of 0.5. Each component reports its cutoff as `assertion.threshold`.
 
 The default binary mode treats criteria as a checklist. A text judge scores 1
@@ -421,10 +421,14 @@ to `agentAssert`.
 
 ### Decision models
 
-For one criterion, Promptfoo's [TypeSafe provider](https://www.promptfoo.dev/docs/providers/typesafe/)
-supports native `llm-rubric`. For several criteria in one request, set
-`decisionModel: true` on `llmAssert`. Choosing a provider alone keeps the
-default chat prompt and JSON verdict format.
+Use `decisionModel: true` on `llmAssert` to grade several criteria in one
+request through [Promptfoo's TypeSafe provider](https://www.promptfoo.dev/docs/providers/typesafe/).
+For a single criterion, you can use Promptfoo's native `llm-rubric`.
+Choosing a judge alone keeps `llmAssert`'s usual chat prompt.
+
+Suppose a support reply should state the refund window and explain how to
+request a refund. The first check is yes/no (Noul). The second gives partial
+credit on an ordered scale (Score).
 
 ```yaml
 defaultTest:
@@ -439,21 +443,46 @@ defaultTest:
         threshold: 0.7
         components:
           - metric: window
-            value: The answer says refunds are available within {{ days }} days.
+            value: The reply says refunds are available within {{ days }} days.
             threshold: 0.9
-          - metric: tone
-            value: The answer is polite.
+          - metric: instructions
+            value: How clearly does the reply explain how to request a refund?
+            levels:
+              - Gives no instructions.
+              - Names the team to contact.
+              - Names the team and explains how to contact it.
 ```
 
 Set `TYPESAFE_API_KEY` for Jev and supply `days` in the test variables.
-Promptfoo sends the candidate output as the state and each rendered criterion
-as a yes/no (Noul) question keyed by metric. Write one claim per criterion.
-The provider handles JSON state, authentication, caching and usage reporting.
+Promptfoo sends the reply as the state and one question per metric.
+`metadata.renderedGradingPrompt` records the state string and questions passed
+to the provider. Promptfoo converts JSON objects and arrays in that string to
+structured state before sending the request.
 
-For a Microsoft-Decision-1.1 deployment that accepts the same
-`POST /v1/systemone` body and bearer authentication, replace the provider with
-the following, using the deployment's model ID and base URL. Promptfoo appends
-`/v1/systemone` to the base URL. The model ID alone does not change the host.
+- Without `levels`, the score in graded mode is the probability that the
+  statement holds. The example requires at least 0.9 for `window`.
+- With `levels`, supply at least two nonempty strings from lowest to highest.
+  Levels can use test variables. Promptfoo's scale starts at zero. A result
+  of 1.43 on the three levels above scores 1.43 / 2 = 0.715, which clears
+  the 0.7 cutoff. `llmAssert` rounds the normalized score to six decimal places
+  before applying the cutoff, as native `llm-rubric` does.
+- In graded mode, the component threshold takes precedence over
+  `config.threshold`. The default is 0.5. Every component must pass, and
+  weights affect the overall score.
+- The default `scoring: binary` accepts only Noul questions. A probability
+  of at least 0.5 scores 1, otherwise 0. Write any conditions and exceptions
+  in the question itself. Decision models receive no chat checklist instructions.
+
+Reasons report measurements and cutoffs. A missing answer makes the TypeSafe
+provider return an error immediately, without token counts. If it returns a
+complete set with an invalid number, `llmAssert` retries the batch once.
+Both attempts can be billed. Usage is counted once per reported attempt.
+A failed batch returns a grader error with no partial scores.
+
+For Microsoft-Decision-1.1, use a deployment that accepts the same
+`POST /v1/systemone` body and bearer authentication. Replace the provider
+above with your deployment's model ID and base URL. Promptfoo appends
+`/v1/systemone` to the URL. The model ID alone does not change the host.
 
 ```yaml
 provider:
@@ -463,22 +492,12 @@ provider:
     apiKey: "{{ env.DECISION_API_KEY }}"
 ```
 
-- With the default binary scoring, probabilities of at least 0.5 score 1.
-  Lower probabilities score 0. The usual full-score requirement applies.
-- With `scoring: graded`, the probability is the score. The cutoff is the
-  component threshold, then the assertion's `config.threshold`, then 0.5.
-  In the example, a 0.8 passes `tone` and fails `window`.
-- Each reason reports the probability and cutoff. The service supplies no
-  written explanation. Every component must pass. Weights affect the overall
-  score, and usage is counted once per batch. An invalid or missing answer
-  fails the whole batch if the judge cannot return a valid verdict.
-
-Set thresholds on the assertion or components. The provider's native
-`llm-rubric` options `threshold` and `levels` do not apply to direct questions.
-`llmAssert` supplies `questions` itself. All judges in a fallback chain must
-accept the same question format. Decision mode rejects `rubricPrompt` and
-enabled `workspaceEvidence`. Set `workspaceEvidence: false` on this assertion
-if the suite enables it by default.
+Put `levels` on individual components and set thresholds on the assertion
+or components. The provider's native `llm-rubric` settings for these fields
+do not apply to direct questions. All judges in a fallback chain must accept
+the same question types. Decision mode rejects `rubricPrompt` and enabled
+`workspaceEvidence`. Set `workspaceEvidence: false` on this assertion if
+the suite enables it by default.
 
 ### Text judges
 

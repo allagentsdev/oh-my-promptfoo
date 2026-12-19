@@ -107,7 +107,7 @@ pinned Git and OCI sources, and larger runs.
   scoring. Set `config.scoring: graded` for partial credit or thresholds below 1.
   For Jev or a compatible Microsoft-Decision-1.1 service, set
   [`config.decisionModel: true`](https://github.com/allagentsdev/oh-my-promptfoo/blob/main/docs/grading-guide.md#decision-models)
-  on `llmAssert` to ask all the yes/no questions in one request.
+  on `llmAssert` to batch yes/no questions and ordered rating scales.
 - **Grade what the agent did, not what it says it did.** `agentAssert` sends a
   read-only agent into the workspace to check the changes. Turn on
   `fileChanges` to read them in your own JavaScript assertions.

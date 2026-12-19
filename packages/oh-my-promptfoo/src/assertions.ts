@@ -40,7 +40,7 @@ export {
 export interface LlmAssertConfig extends BatchedRubricConfig {
   /** A judge for this assertion only, in any shape `options.provider` takes. */
   provider?: unknown;
-  /** Ask one Noul question per metric against the candidate output. */
+  /** Ask one Noul or Score question per metric against the candidate output. */
   decisionModel?: boolean;
   workspaceEvidence?: WorkspaceEvidenceOption;
 }
@@ -107,6 +107,7 @@ function chatRequest(rubric: PreparedRubric) {
     { role: "user", content: rubric.user },
   ]);
   return {
+    ...rubric,
     prompt: { raw, label: "llmAssert" },
     rendered: raw,
     verdict: (output: unknown) => ({
@@ -120,35 +121,42 @@ export async function llmAssert(output: unknown, context?: LlmAssertionContext) 
   const decision = context?.config?.decisionModel;
   if (decision !== undefined && typeof decision !== "boolean")
     throw new Error("llmAssert config.decisionModel must be a boolean");
-  const rubric = decision ? prepareDecision(output, context) : prepareRubric(output, context);
   const option = context?.config?.workspaceEvidence ?? context?.test?.options?.workspaceEvidence;
+  const includeEvidence = option !== undefined && option !== false;
   let evidence: CapturedWorkspaceEvidence | undefined;
-  if (option !== undefined && option !== false) {
-    if ("prompt" in rubric)
+  let request: ReturnType<typeof prepareDecision> | ReturnType<typeof chatRequest>;
+  if (decision) {
+    if (includeEvidence)
       throw new Error("llmAssert decisionModel does not support workspaceEvidence");
-    try {
-      evidence = await workspaceEvidence(option, context);
-    } catch (cause) {
-      return {
-        pass: false,
-        score: 0,
-        reason: cause instanceof Error ? cause.message : String(cause),
-        namedScores: {},
-        namedScoreWeights: {},
-        componentResults: [],
-        metadata: { graderError: true as const },
-      };
+    request = prepareDecision(output, context);
+  } else {
+    const rubric = prepareRubric(output, context);
+    if (includeEvidence) {
+      try {
+        evidence = await workspaceEvidence(option, context);
+      } catch (cause) {
+        return {
+          pass: false,
+          score: 0,
+          reason: cause instanceof Error ? cause.message : String(cause),
+          namedScores: {},
+          namedScoreWeights: {},
+          componentResults: [],
+          metadata: { graderError: true as const },
+        };
+      }
+      rubric.system += `\n\n${EVIDENCE_RULE}`;
+      rubric.user += `\n\n${evidence.block}`;
     }
-    rubric.system += `\n\n${EVIDENCE_RULE}`;
-    rubric.user += `\n\n${evidence.block}`;
+    request = chatRequest(rubric);
   }
   const spec = judgeSpec(context);
   // Promptfoo gives every provider it loads the eval's base path, the directory its own
   // grader resolves judges from; the provider under test carries it to package code.
   const basePath = context?.provider?.config?.basePath;
   const judge = await loadJudge(spec, typeof basePath === "string" ? { basePath } : {});
-  const { prompt, rendered, verdict } = "prompt" in rubric ? rubric : chatRequest(rubric);
-  const result = await gradeRubric(rubric, rendered, async (attempt) => {
+  const { prompt, rendered, verdict } = request;
+  const result = await gradeRubric(request, rendered, async (attempt) => {
     // A provider that throws (no API key, unknown id) fails the row, as in llm-rubric.
     const response = await judge.callApi(prompt.raw, {
       prompt,

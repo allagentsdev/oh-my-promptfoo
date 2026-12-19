@@ -14,6 +14,8 @@ export interface RubricComponent {
   metric: string;
   value: string;
   weight?: number;
+  /** Ordered low to high for a Score question in graded llmAssert decision mode. */
+  levels?: string[];
   /** This component's numeric bar; overrides `config.threshold` for it alone. */
   threshold?: number;
 }
@@ -212,6 +214,10 @@ export function prepareRubric(
     output,
     context,
   );
+  if (components.some((component) => component.levels !== undefined))
+    throw new Error(
+      "Component levels require llmAssert with decisionModel: true and scoring: graded",
+    );
   // Checklist rules apply by default. Explicit graded mode leaves the scoring scale
   // to the suite. Domain-specific evidence rules stay in rubricPrompt.
   const scoringRule =

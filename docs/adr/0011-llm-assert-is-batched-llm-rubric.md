@@ -65,3 +65,19 @@ These remaining differences from `llm-rubric` are not batching. They are open qu
 ## Amendment: per-component thresholds (2026-10-22)
 
 Batching had cost a parity point. Each `llm-rubric` assertion carries its own `threshold:`, but `llmAssert` applied one `config.threshold` to every component, so rubrics with different bars could not share a request without losing them. Each component now takes an optional `threshold` from 0 to 1, validated like `config.threshold`. A component's bar is its own `threshold`, otherwise `config.threshold`, otherwise none. With no bar, the judge's verdict alone decides, as before. The pass rule is unchanged, `(grade.pass ?? true) && (bar === undefined || score >= bar)`, and the component result reports the bar it applied. `scoring: binary` still fixes every bar at 1, so a component `threshold` other than 1 is rejected, the same as a conflicting `config.threshold`. Weighted scoring, named scores and the overall pass are unchanged, and `agentAssert` gets the same behaviour through the shared contract. The assertion-level `threshold:` listed above is still not applied. The component `threshold` is the batched form of each `llm-rubric` assertion's own `threshold:`.
+
+## Amendment: decision models (2026-12-19)
+
+With [`decisionModel: true`](../grading-guide.md#decision-models), `llmAssert`
+passes the candidate as state and a question per metric to Promptfoo's public
+provider. Native `llm-rubric` asks one question per request. Direct questions
+let a batch mix yes/no checks with ordered scales while preserving per-metric
+scores. The recorded prompt contains the state string and questions as passed
+to the provider, before it parses JSON state.
+
+This mode has no system message, written rationale or separate pass verdict.
+The [binary checklist](0004-llm-assert-scoring-mode.md) still requires a score
+of 1. The caller writes any conditions into the question, and a probability
+of at least 0.5 earns that score. Graded mode uses the probability or normalized
+scale position, with a default cutoff of 0.5 matching Promptfoo's TypeSafe
+grader. A component or assertion threshold replaces that default.
