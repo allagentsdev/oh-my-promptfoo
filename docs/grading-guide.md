@@ -497,12 +497,11 @@ do not apply to direct questions. Decision mode rejects `rubricPrompt` and
 enabled `workspaceEvidence`. Set `workspaceEvidence: false` on this assertion
 if the suite enables it by default.
 
-For a custom judge or a fallback chain, set `config.decisionModel: true`
-to send questions explicitly. `llmAssert` checks only the selected provider's
-ID, so every judge in the chain must accept the same question types.
-Set `config.decisionModel: false` to force the chat prompt if your judge
-supports it. On oh-my-promptfoo 1.37.0, even `typesafe:` judges need
-`config.decisionModel: true`.
+When upgrading from 1.37.0, remove `config.decisionModel`. The field has
+no effect. `llmAssert` checks only the resolved judge's ID. Custom providers
+and fallback chains with other IDs receive the chat prompt, even if a judge
+inside the chain uses TypeSafe. To send decision questions, select the
+`typesafe:` judge directly.
 
 ### Text judges
 

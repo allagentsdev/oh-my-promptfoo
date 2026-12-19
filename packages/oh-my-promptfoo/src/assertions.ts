@@ -41,8 +41,6 @@ export {
 export interface LlmAssertConfig extends BatchedRubricConfig {
   /** A judge for this assertion only, in any shape `options.provider` takes. */
   provider?: unknown;
-  /** Override decision grading, which defaults to true for typesafe: judge IDs. */
-  decisionModel?: boolean;
   workspaceEvidence?: WorkspaceEvidenceOption;
 }
 
@@ -119,9 +117,6 @@ function chatRequest(rubric: PreparedRubric) {
 
 /** Score all named criteria with one judge request; every criterion must pass. */
 export async function llmAssert(output: unknown, context?: LlmAssertionContext) {
-  const decision = context?.config?.decisionModel;
-  if (decision !== undefined && typeof decision !== "boolean")
-    throw new Error("llmAssert config.decisionModel must be a boolean");
   const criteria = prepareCriteria(output, context);
   const spec = judgeSpec(context);
   // Promptfoo gives every provider it loads the eval's base path, the directory its own
@@ -132,9 +127,8 @@ export async function llmAssert(output: unknown, context?: LlmAssertionContext) 
   const includeEvidence = option !== undefined && option !== false;
   let evidence: CapturedWorkspaceEvidence | undefined;
   let request: ReturnType<typeof prepareDecision> | ReturnType<typeof chatRequest>;
-  if (decision ?? judge.id().startsWith("typesafe:")) {
-    if (includeEvidence)
-      throw new Error("llmAssert decisionModel does not support workspaceEvidence");
+  if (judge.id().startsWith("typesafe:")) {
+    if (includeEvidence) throw new Error("Decision grading does not support workspaceEvidence");
     request = prepareDecision(criteria);
   } else {
     const rubric = prepareRubric(criteria);

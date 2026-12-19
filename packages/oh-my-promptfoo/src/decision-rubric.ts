@@ -13,7 +13,7 @@ export function prepareDecision(prepared: PreparedCriteria) {
   const { answer: state, components, totalWeight, scoring, vars, rubricPrompt } = prepared;
   if (rubricPrompt !== undefined)
     throw new Error(
-      "llmAssert decisionModel does not support rubricPrompt. Put instructions in each criterion.",
+      "Decision grading does not support rubricPrompt. Put instructions in each criterion.",
     );
   const binary = scoring === "binary";
   const questions = Object.fromEntries(

@@ -10,7 +10,6 @@ const components = [
   { metric: "color", value: "The shape is {{ color }}.", weight: 3 },
   { metric: "shape", value: "The shape is square." },
 ];
-const config = { decisionModel: true, components };
 const vars = { color: "blue" };
 const levels = ["No description", "Names the color", "Describes the {{ color }} shape"];
 const detail = { metric: "detail", value: "How detailed is the description?", levels };
@@ -97,7 +96,6 @@ test("both Promptfoo peers automatically batch questions for typesafe: judges", 
 
         const context = {
           config: {
-            ...config,
             scoring: "graded" as const,
             provider,
             components: [components[0], detail],
@@ -129,7 +127,7 @@ test("both Promptfoo peers automatically batch questions for typesafe: judges", 
 function judge(...replies: (JudgeResponse | Error)[]) {
   const calls: { prompt: string; bustCache?: boolean }[] = [];
   const provider = {
-    id: () => "custom",
+    id: () => "typesafe:fixture",
     async callApi(prompt: string, context: { bustCache?: boolean }) {
       calls.push({ prompt, bustCache: context.bustCache });
       const reply = replies.shift();
@@ -149,7 +147,7 @@ const decisionReply = { output: { color: { noul: 1 }, shape: { noul: 1 } } };
 test("the selected judge ID determines the format, regardless of display label", async () => {
   const decisions = judge(decisionReply);
   const chat = judge(chatReply);
-  const typeSafe = { ...decisions.provider, id: () => "typesafe:my-deployment", label: "primary" };
+  const typeSafe = { ...decisions.provider, label: "primary" };
   const other = {
     ...chat.provider,
     id: () => "custom:typesafe:jev-latest",
@@ -170,19 +168,17 @@ test("the selected judge ID determines the format, regardless of display label",
   assert.equal(JSON.parse(chat.calls[0].prompt)[0].role, "system");
 });
 
-test("explicit decisionModel wins and fallback chains use their own ID", async () => {
-  const { calls, provider } = judge(chatReply, chatReply, decisionReply);
-  const typeSafe = { ...provider, id: () => "typesafe:custom" };
-  const chain = new Fallback({ config: { providers: [typeSafe] } });
-  const grade = (provider: unknown, decisionModel?: boolean) =>
-    llmAssert("candidate", { vars, config: { components, provider, decisionModel } });
+test("old YAML settings cannot override the resolved provider ID", async () => {
+  const decisions = judge(decisionReply);
+  const chat = judge(chatReply);
+  const chain = new Fallback({ config: { providers: [chat.provider] } });
+  const directConfig = { components, provider: decisions.provider, decisionModel: false };
+  const chainConfig = { components, provider: chain, decisionModel: true };
 
-  assert.equal((await grade(typeSafe, false)).pass, true);
-  assert.equal(JSON.parse(calls[0].prompt)[0].role, "system");
-  assert.equal((await grade(chain)).pass, true);
-  assert.equal(calls[1].prompt, calls[0].prompt);
-  assert.equal((await grade(chain, true)).pass, true);
-  assert.equal(calls[2].prompt, "candidate");
+  assert.equal((await llmAssert("candidate", { vars, config: directConfig })).pass, true);
+  assert.equal(decisions.calls[0].prompt, "candidate");
+  assert.equal((await llmAssert("candidate", { vars, config: chainConfig })).pass, true);
+  assert.equal(JSON.parse(chat.calls[0].prompt)[0].role, "system");
 });
 
 test("a bare typesafe: ID selects decision validation before making any request", async () => {
@@ -191,7 +187,7 @@ test("a bare typesafe: ID selects decision validation before making any request"
       vars,
       config: { components, provider: "typesafe:jev-latest", workspaceEvidence: true },
     }),
-    /decisionModel does not support workspaceEvidence/,
+    /Decision grading does not support workspaceEvidence/,
   );
   await assert.rejects(
     llmAssert("candidate", { config: { components: [] } }),
@@ -202,13 +198,13 @@ test("a bare typesafe: ID selects decision validation before making any request"
 test("binary converts probabilities to checklist scores and graded defaults to a 0.5 bar", async () => {
   const output = { color: { noul: 0.5 }, shape: { noul: 0.49 } };
   const { provider } = judge({ output }, { output }, { output });
-  const binary = await llmAssert("candidate", { config: { ...config, provider }, vars });
+  const binary = await llmAssert("candidate", { config: { components, provider }, vars });
   assert.deepEqual(binary.namedScores, { color: 1, shape: 0 });
   assert.equal(binary.score, 0.75);
   assert.equal(binary.pass, false);
   assert.equal(binary.componentResults[0].reason, "Noul probability 0.5 >= threshold 0.5");
   assert.equal(binary.componentResults[1].reason, "Noul probability 0.49 < threshold 0.5");
-  const graded = { ...config, provider, scoring: "graded" as const };
+  const graded = { components, provider, scoring: "graded" as const };
   const result = await llmAssert("candidate", { config: graded, vars });
   assert.equal(result.pass, false);
   assert.deepEqual(result.namedScores, { color: 0.5, shape: 0.49 });
@@ -228,7 +224,6 @@ test("Score uses the native normalized value for thresholds including both endpo
     const { provider } = judge({ output: { detail: { score: raw } } });
     const result = await llmAssert("candidate", {
       config: {
-        decisionModel: true,
         scoring: "graded",
         provider,
         components: [{ ...component, threshold: score }],
@@ -254,7 +249,7 @@ test("Score requires a finite position on the requested scale", async () => {
     const output = { detail: answer };
     const { provider } = judge({ output }, { output });
     const result = await llmAssert("candidate", {
-      config: { decisionModel: true, scoring: "graded", provider, components: [detail] },
+      config: { scoring: "graded", provider, components: [detail] },
       vars,
     });
     assert.equal(result.metadata.graderError, true);
@@ -265,7 +260,7 @@ test("Score requires a finite position on the requested scale", async () => {
 test("levels require graded decision mode and at least two nonempty rendered strings", async () => {
   const { provider, calls } = judge();
   for (const options of [
-    { decisionModel: false },
+    { provider: { ...provider, id: () => "chat" } },
     { scoring: "binary" as const },
     ...[null, "bad", [], ["only"], ["low", 1], ["low", "{{ blank }}"]].map((levels) => ({
       components: [{ ...detail, levels: levels as string[] }],
@@ -274,7 +269,6 @@ test("levels require graded decision mode and at least two nonempty rendered str
     await assert.rejects(
       llmAssert("candidate", {
         config: {
-          decisionModel: true,
           scoring: "graded",
           components: [detail],
           provider,
@@ -300,7 +294,7 @@ test("invalid decisions never produce partial grades or fall back to chat parsin
     { components: components.map(({ metric }) => ({ metric, score: 1, reason: "OK" })) },
   ]) {
     const { provider, calls } = judge({ output, cached: true, cost: 1 }, { output, cost: 2 });
-    const result = await llmAssert("candidate", { config: { ...config, provider }, vars });
+    const result = await llmAssert("candidate", { config: { components, provider }, vars });
     assert.deepEqual(calls, [
       { prompt: "candidate", bustCache: undefined },
       { prompt: "candidate", bustCache: true },
@@ -318,7 +312,7 @@ test("provider errors retain usage without retrying and throws propagate", async
     {},
     new Error("Misconfigured"),
   );
-  const context = { config: { ...config, provider }, vars };
+  const context = { config: { components, provider }, vars };
   const result = await llmAssert("candidate", context);
   assert.equal(result.metadata.graderError, true);
   assert.equal(result.reason, "Unavailable");
@@ -333,7 +327,6 @@ test("provider errors retain usage without retrying and throws propagate", async
 test("decision configuration and rendered criteria are checked before the provider runs", async () => {
   const { provider, calls } = judge();
   for (const invalid of [
-    { decisionModel: "true" as unknown as boolean },
     { rubricPrompt: "extra" },
     { workspaceEvidence: true },
     { threshold: 0.9 },
@@ -343,10 +336,10 @@ test("decision configuration and rendered criteria are checked before the provid
   ]) {
     await assert.rejects(
       llmAssert("candidate", {
-        config: { ...config, ...invalid, provider },
+        config: { components, ...invalid, provider },
         vars: { ...vars, blank: " " },
       }),
-      /decisionModel|components|reserved|Empty decision/,
+      /Decision grading|components|reserved|Empty decision/,
     );
   }
   assert.deepEqual(calls, []);
