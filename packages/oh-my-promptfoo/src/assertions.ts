@@ -1,5 +1,11 @@
+import { prepareDecision } from "./decision-rubric.js";
 import { JUDGE_LIST_ERROR, judgeName, loadJudge } from "./judge.js";
-import { type BatchedRubricConfig, gradeRubric, prepareRubric } from "./rubric-contract.js";
+import {
+  type BatchedRubricConfig,
+  gradeRubric,
+  type PreparedRubric,
+  prepareRubric,
+} from "./rubric-contract.js";
 import {
   type CapturedWorkspaceEvidence,
   EVIDENCE_RULE,
@@ -34,6 +40,8 @@ export {
 export interface LlmAssertConfig extends BatchedRubricConfig {
   /** A judge for this assertion only, in any shape `options.provider` takes. */
   provider?: unknown;
+  /** Ask one Noul or Score question per metric against the candidate output. */
+  decisionModel?: boolean;
   workspaceEvidence?: WorkspaceEvidenceOption;
 }
 
@@ -93,53 +101,72 @@ function judgeSpec(context: LlmAssertionContext | undefined): unknown {
   return spec;
 }
 
+function chatRequest(rubric: PreparedRubric) {
+  const raw = JSON.stringify([
+    { role: "system", content: rubric.system },
+    { role: "user", content: rubric.user },
+  ]);
+  return {
+    ...rubric,
+    prompt: { raw, label: "llmAssert" },
+    rendered: raw,
+    verdict: (output: unknown) => ({
+      text: typeof output === "string" ? output : JSON.stringify(output ?? undefined),
+    }),
+  };
+}
+
 /** Score all named criteria with one judge request; every criterion must pass. */
 export async function llmAssert(output: unknown, context?: LlmAssertionContext) {
-  const rubric = prepareRubric(output, context);
+  const decision = context?.config?.decisionModel;
+  if (decision !== undefined && typeof decision !== "boolean")
+    throw new Error("llmAssert config.decisionModel must be a boolean");
   const option = context?.config?.workspaceEvidence ?? context?.test?.options?.workspaceEvidence;
+  const includeEvidence = option !== undefined && option !== false;
   let evidence: CapturedWorkspaceEvidence | undefined;
-  if (option !== undefined && option !== false) {
-    try {
-      evidence = await workspaceEvidence(option, context);
-    } catch (cause) {
-      return {
-        pass: false,
-        score: 0,
-        reason: cause instanceof Error ? cause.message : String(cause),
-        namedScores: {},
-        namedScoreWeights: {},
-        componentResults: [],
-        metadata: { graderError: true as const },
-      };
+  let request: ReturnType<typeof prepareDecision> | ReturnType<typeof chatRequest>;
+  if (decision) {
+    if (includeEvidence)
+      throw new Error("llmAssert decisionModel does not support workspaceEvidence");
+    request = prepareDecision(output, context);
+  } else {
+    const rubric = prepareRubric(output, context);
+    if (includeEvidence) {
+      try {
+        evidence = await workspaceEvidence(option, context);
+      } catch (cause) {
+        return {
+          pass: false,
+          score: 0,
+          reason: cause instanceof Error ? cause.message : String(cause),
+          namedScores: {},
+          namedScoreWeights: {},
+          componentResults: [],
+          metadata: { graderError: true as const },
+        };
+      }
+      rubric.system += `\n\n${EVIDENCE_RULE}`;
+      rubric.user += `\n\n${evidence.block}`;
     }
-    rubric.system += `\n\n${EVIDENCE_RULE}`;
-    rubric.user += `\n\n${evidence.block}`;
+    request = chatRequest(rubric);
   }
   const spec = judgeSpec(context);
   // Promptfoo gives every provider it loads the eval's base path, the directory its own
   // grader resolves judges from; the provider under test carries it to package code.
   const basePath = context?.provider?.config?.basePath;
   const judge = await loadJudge(spec, typeof basePath === "string" ? { basePath } : {});
-  const prompt = JSON.stringify([
-    { role: "system", content: rubric.system },
-    { role: "user", content: rubric.user },
-  ]);
-  const result = await gradeRubric(rubric, prompt, async (attempt) => {
+  const { prompt, rendered, verdict } = request;
+  const result = await gradeRubric(request, rendered, async (attempt) => {
     // A provider that throws (no API key, unknown id) fails the row, as in llm-rubric.
-    const response = await judge.callApi(prompt, {
-      prompt: { raw: prompt, label: "llmAssert" },
+    const response = await judge.callApi(prompt.raw, {
+      prompt,
       vars: context?.vars ?? {},
       // The malformed-verdict retry must not replay the cached bad reply.
       ...(attempt > 0 ? { bustCache: true } : {}),
     });
-    const text =
-      typeof response.output === "string"
-        ? response.output
-        : response.output === undefined || response.output === null
-          ? undefined
-          : JSON.stringify(response.output);
+    const { error, output } = response;
     return {
-      ...(response.error ? { error: response.error } : { text }),
+      ...(error ? { error } : verdict(output)),
       ...(response.tokenUsage || response.cost !== undefined
         ? { usage: { ...response.tokenUsage, cost: response.cost } }
         : {}),
