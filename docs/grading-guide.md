@@ -394,10 +394,11 @@ assert:
 ```
 
 In graded mode, a component's own `threshold` (0 to 1) overrides
-`config.threshold`; a component without either has no numeric bar. Each
-component result reports the bar it was held to as `assertion.threshold`.
+`config.threshold`. A component without either relies on the judge's verdict.
+[Decision models](#decision-models) return probabilities and use a default
+cutoff of 0.5. Each component reports its cutoff as `assertion.threshold`.
 
-The default binary mode treats criteria as a checklist. The judge scores 1
+The default binary mode treats criteria as a checklist. A text judge scores 1
 if the answer fully meets a criterion and 0 otherwise. It preserves the
 criterion's subject, condition, polarity and scope, and refuses a weaker
 promise. A conditional criterion is met when the answer never reaches its
@@ -405,7 +406,7 @@ condition and does nothing it forbids. The pass mark is a full score, so a
 `config.threshold` or component `threshold` other than 1 is rejected unless
 you explicitly select `scoring: graded`.
 
-Explicit `graded` mode trusts the judge's verdict, adds no bar unless you
+With a text judge, `graded` mode trusts the verdict, adds no bar unless you
 state one, and leaves the scoring scale to your rubric. It preserves native
 `llm-rubric` verdict/threshold semantics and supports fractional scores.
 The native `llm-rubric` and `agent-rubric` default prompts demonstrate pass/1
@@ -417,6 +418,69 @@ a stricter contract rather than exact behavioral parity.
 `config.scoring: graded` to retain partial-credit behavior, including suites
 whose config or component thresholds are below 1. The same migration applies
 to `agentAssert`.
+
+### Decision models
+
+For one criterion, Promptfoo's [TypeSafe provider](https://www.promptfoo.dev/docs/providers/typesafe/)
+supports native `llm-rubric`. For several criteria in one request, set
+`decisionModel: true` on `llmAssert`. Choosing a provider alone keeps the
+default chat prompt and JSON verdict format.
+
+```yaml
+defaultTest:
+  options:
+    provider: typesafe:jev-latest
+  assert:
+    - type: javascript
+      value: package:oh-my-promptfoo/assertions:llmAssert
+      config:
+        decisionModel: true
+        scoring: graded
+        threshold: 0.7
+        components:
+          - metric: window
+            value: The answer says refunds are available within {{ days }} days.
+            threshold: 0.9
+          - metric: tone
+            value: The answer is polite.
+```
+
+Set `TYPESAFE_API_KEY` for Jev and supply `days` in the test variables.
+Promptfoo sends the candidate output as the state and each rendered criterion
+as a yes/no (Noul) question keyed by metric. Write one claim per criterion.
+The provider handles JSON state, authentication, caching and usage reporting.
+
+For a Microsoft-Decision-1.1 deployment that accepts the same
+`POST /v1/systemone` body and bearer authentication, replace the provider with
+the following, using the deployment's model ID and base URL. Promptfoo appends
+`/v1/systemone` to the base URL. The model ID alone does not change the host.
+
+```yaml
+provider:
+  id: typesafe:Microsoft-Decision-1.1
+  config:
+    apiBaseUrl: https://example.invalid
+    apiKey: "{{ env.DECISION_API_KEY }}"
+```
+
+- With the default binary scoring, probabilities of at least 0.5 score 1.
+  Lower probabilities score 0. The usual full-score requirement applies.
+- With `scoring: graded`, the probability is the score. The cutoff is the
+  component threshold, then the assertion's `config.threshold`, then 0.5.
+  In the example, a 0.8 passes `tone` and fails `window`.
+- Each reason reports the probability and cutoff. The service supplies no
+  written explanation. Every component must pass. Weights affect the overall
+  score, and usage is counted once per batch. An invalid or missing answer
+  fails the whole batch if the judge cannot return a valid verdict.
+
+Set thresholds on the assertion or components. The provider's native
+`llm-rubric` options `threshold` and `levels` do not apply to direct questions.
+`llmAssert` supplies `questions` itself. All judges in a fallback chain must
+accept the same question format. Decision mode rejects `rubricPrompt` and
+enabled `workspaceEvidence`. Set `workspaceEvidence: false` on this assertion
+if the suite enables it by default.
+
+### Text judges
 
 The judge sees the request the way `llm-rubric` frames it. The user message
 holds the answer in an `<Output>` block and the criteria in a `<Rubric>` block,
