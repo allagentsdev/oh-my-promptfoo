@@ -8,7 +8,13 @@ import { copilotFailure } from "./copilot-accounting.js";
 import { graderConfig } from "./grader-policy.js";
 import { loadJudge } from "./judge.js";
 import { jsonSafe, redact, runDelegate, secrets, wireContext } from "./protocol.js";
-import { type BatchedRubricConfig, gradeRubric, prepareRubric, render } from "./rubric-contract.js";
+import {
+  type BatchedRubricConfig,
+  gradeRubric,
+  prepareCriteria,
+  prepareRubric,
+  render,
+} from "./rubric-contract.js";
 import {
   EVIDENCE_RULE,
   type WorkspaceEvidenceMetadata,
@@ -187,7 +193,7 @@ function boundedPrompt(
 /** Grade the retained case workspace with one read-only supported agent delegate. */
 export async function agentAssert(output: unknown, context?: AgentAssertionContext) {
   // Validate and render the same component contract before any workspace or paid work.
-  const rubric = prepareRubric(output, context, true);
+  const rubric = prepareRubric(prepareCriteria(output, context), true);
   const config = context?.config;
   const timeoutMs = config?.timeoutMs ?? 120_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 3_600_000)

@@ -1,21 +1,20 @@
 import { object } from "./config.js";
 import {
   type Grade,
-  prepareCriteria,
+  type PreparedCriteria,
   type RubricComponent,
-  type RubricContext,
   render,
 } from "./rubric-contract.js";
 
 const DEFAULT_THRESHOLD = 0.5;
 
 /** Promptfoo's TypeSafe provider takes named questions in prompt.config. */
-export function prepareDecision(output: unknown, context?: RubricContext) {
-  if (context?.config?.rubricPrompt !== undefined)
+export function prepareDecision(prepared: PreparedCriteria) {
+  const { answer: state, components, totalWeight, scoring, vars, rubricPrompt } = prepared;
+  if (rubricPrompt !== undefined)
     throw new Error(
-      "llmAssert decisionModel does not support rubricPrompt. Put instructions in each criterion.",
+      "Decision grading does not support rubricPrompt. Put instructions in each criterion.",
     );
-  const { answer: state, components, totalWeight, scoring } = prepareCriteria(output, context);
   const binary = scoring === "binary";
   const questions = Object.fromEntries(
     components.map(({ metric, instructions, levels }) => {
@@ -27,7 +26,7 @@ export function prepareDecision(output: unknown, context?: RubricContext) {
       const criteria = Array.from(levels, (level, index) => {
         const label = `component ${metric} levels[${index}]`;
         if (typeof level !== "string") throw new Error(`${label} must be a string`);
-        const text = render(level, context?.vars ?? {}, label);
+        const text = render(level, vars, label);
         if (!text.trim()) throw new Error(`${label} must not be empty`);
         return text;
       });
