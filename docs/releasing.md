@@ -78,7 +78,9 @@ An exact-version rejection stops before SDK behavior is exercised. Align the rev
 
 Copilot `1.0.34` declares patched Zod `4.6.7`, and Pi `1.5.2` declares patched Undici `8.12.3`, so their older parent-specific security overrides have been removed. The SDK dependency regressions still exercise those actual resolved implementations.
 
-The private development workspace uses stock Promptfoo `0.127.0` and reviewed root overrides while upstream dependency pins or ranges block the fixes. Packed consumer tests cover Promptfoo `0.125.1` and `0.127.0`:
+The private development workspace uses stock Promptfoo `0.128.0` and reviewed root overrides while upstream dependency pins or ranges block the fixes. Packed consumer tests cover Promptfoo `0.125.1`, `0.127.0`, and `0.128.0`:
+
+- The workspace resolves Parse5 8.x to at least `8.1.1` while the `0.125.1` compatibility dependency still selects `8.0.1`. This override does not change dependencies installed by external consumers.
 
 - `get-uri@8.0.1` uses `basic-ftp@6.2.4`, including the directory-listing and PASV parsing fixes, plus rejection of inherited MLSD fact names for [GHSA-5pm8-86m8-9m6r](https://github.com/advisories/GHSA-5pm8-86m8-9m6r). The consumed download/list API is compatible; the deliberate security change is that PASV transfers to a different non-loopback host are rejected. FTP PAC deployments that require separate transfer hosts are not compatible with this override. `get-uri` cannot opt back in and has a pre-existing unhandled download-rejection path; use same-host/EPSV FTP or an HTTPS PAC URL instead. Replace the override when the upstream proxy-agent/get-uri chain ships compatible secure ranges ([upstream PR](https://github.com/TooTallNate/proxy-agents/pull/500)).
 - Natural 8.2.0 and 8.2.6 resolve Mongoose 9.13.0 and 9.13.1 respectively, within their declared ranges. These Mongoose releases select the MongoDB 7.9 line and clear the Mongoose and MongoDB findings in the workspace audit. Remove the override when the normal lockfile resolves patched versions.
