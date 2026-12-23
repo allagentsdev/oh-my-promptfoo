@@ -3,6 +3,7 @@ packages:
 # Reviewed security and compatibility overrides; see docs/releasing.md.
 overrides:
   "semver@>=7.0.0 <7.8.6": 7.8.6
+  "parse5@>=8.0.0 <8.1.1": 8.1.1
   get-uri@8.0.1>basic-ftp: 6.2.4
   "natural@8.2.0>mongoose": 9.13.0
   "natural@8.2.6>mongoose": 9.13.1
