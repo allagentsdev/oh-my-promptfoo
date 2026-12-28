@@ -5,10 +5,7 @@ import type { WorkspaceSpec } from "../../workspace-core/src/types.js";
 
 export type JsonObject = Record<string, unknown>;
 export type DelegateId =
-  | "openai:codex-sdk"
-  | "anthropic:claude-agent-sdk"
-  | "copilot-sdk"
-  | "pi-sdk";
+  "openai:codex-sdk" | "anthropic:claude-agent-sdk" | "copilot-sdk" | "pi-sdk";
 export interface McpServer {
   path: string;
   args?: string[];
