@@ -10,7 +10,7 @@ overrides:
   get-uri@8.0.1>basic-ftp: 6.2.4
   natural@8.2.0>mongoose: 9.13.0
   natural@8.2.6>mongoose: 9.13.1
-  hono@4.13.13: 4.13.16
+  hono@>=4.0.0 <4.13.26: 4.13.26
   '@hono/node-server@2.1.5': 2.1.6
   node-forge: github:matthewscottconroy/forge#db05494352dd3c9a5a07c5270333dcc78866cad2
   '@azure/identity@4.14.0>@azure/msal-node': 7.1.1
@@ -927,13 +927,13 @@ packages:
     resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
     engines: {node: '>=20'}
     peerDependencies:
-      hono: 4.13.16
+      hono: 4.13.26
 
   '@hono/node-server@2.1.6':
     resolution: {integrity: sha512-p/KH9MnfNcsm3sR6x4lNgm5j+QN4Et8srKredl9DZfXiyZ1UQ3aQ2YVpFLbqktYN5JI+DB+VZFKM2PqE5hLKjQ==}
     engines: {node: '>=20'}
     peerDependencies:
-      hono: 4.13.16
+      hono: 4.13.26
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -3397,10 +3397,6 @@ packages:
 
   highlight.js@10.7.3:
     resolution: {integrity: sha512-tzcUFauisWKNHaRkN4Wjl/ZA07gENAjFl3J/c480dprkGTg5EQstgaNFqBfUqCq54kZRIEcreTsAgF/m2quD7A==}
-
-  hono@4.13.16:
-    resolution: {integrity: sha512-AOLOEhvrV+iH92xXCnFr/5+3KjPKcI3xP63XJtX5spAnkznPdHijlIsUTpi7/9EhWqrTCekw5c5zh1K+YsVw7A==}
-    engines: {node: '>=16.9.0'}
 
   hono@4.13.26:
     resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
@@ -6392,9 +6388,9 @@ snapshots:
     dependencies:
       hono: 4.13.26
 
-  '@hono/node-server@2.1.6(hono@4.13.16)':
+  '@hono/node-server@2.1.6(hono@4.13.26)':
     dependencies:
-      hono: 4.13.16
+      hono: 4.13.26
 
   '@img/colour@1.1.0':
     optional: true
@@ -6975,14 +6971,14 @@ snapshots:
 
   '@modelcontextprotocol/node@2.1.2(@modelcontextprotocol/server@2.5.0)':
     dependencies:
-      '@hono/node-server': 2.1.6(hono@4.13.16)
+      '@hono/node-server': 2.1.6(hono@4.13.26)
       '@modelcontextprotocol/server': 2.5.0
-      hono: 4.13.16
+      hono: 4.13.26
     optional: true
 
   '@modelcontextprotocol/sdk@1.32.1(zod@4.6.7)':
     dependencies:
-      '@hono/node-server': 2.1.6(hono@4.13.16)
+      '@hono/node-server': 2.1.6(hono@4.13.26)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
@@ -6992,7 +6988,7 @@ snapshots:
       eventsource-parser: 3.1.1
       express: 5.3.0
       express-rate-limit: 8.7.1(express@5.3.0)
-      hono: 4.13.16
+      hono: 4.13.26
       jose: 6.2.13
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -7005,7 +7001,7 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.32.2(zod@4.6.7)':
     dependencies:
-      '@hono/node-server': 2.1.6(hono@4.13.16)
+      '@hono/node-server': 2.1.6(hono@4.13.26)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
@@ -7015,7 +7011,7 @@ snapshots:
       eventsource-parser: 3.1.1
       express: 5.3.0
       express-rate-limit: 8.7.6(express@5.3.0)
-      hono: 4.13.16
+      hono: 4.13.26
       jose: 6.3.1
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.2
@@ -8547,8 +8543,6 @@ snapshots:
 
   highlight.js@10.7.3: {}
 
-  hono@4.13.16: {}
-
   hono@4.13.26: {}
 
   hookable@6.1.2: {}
@@ -9413,7 +9407,7 @@ snapshots:
     dependencies:
       '@anthropic-ai/sdk': 0.133.0(zod@4.6.7)
       '@apidevtools/json-schema-ref-parser': 16.0.5(@types/json-schema@7.0.15)
-      '@hono/node-server': 2.1.6(hono@4.13.16)
+      '@hono/node-server': 2.1.6(hono@4.13.26)
       '@inquirer/checkbox': 5.2.7(@types/node@22.20.8)
       '@inquirer/confirm': 6.3.4(@types/node@22.20.8)
       '@inquirer/core': 12.0.5(@types/node@22.20.8)
@@ -9507,7 +9501,7 @@ snapshots:
       '@opencode-ai/sdk': 1.19.4
       '@smithy/node-http-handler': 4.14.2
       google-auth-library: 11.3.1
-      hono: 4.13.16
+      hono: 4.13.26
       jks-js: 1.1.7
       natural: 8.2.0(@aws-sdk/credential-providers@3.1189.0)(@opentelemetry/api@1.10.0)(gcp-metadata@9.2.2)(socks@2.8.10)
       node-sql-parser: 5.4.0
@@ -9567,7 +9561,7 @@ snapshots:
     dependencies:
       '@anthropic-ai/sdk': 0.133.0(zod@4.6.7)
       '@apidevtools/json-schema-ref-parser': 16.0.5(@types/json-schema@7.0.15)
-      '@hono/node-server': 2.1.6(hono@4.13.16)
+      '@hono/node-server': 2.1.6(hono@4.13.26)
       '@inquirer/checkbox': 5.2.7(@types/node@25.9.13)
       '@inquirer/confirm': 6.3.4(@types/node@25.9.13)
       '@inquirer/core': 12.0.5(@types/node@25.9.13)
@@ -9661,7 +9655,7 @@ snapshots:
       '@opencode-ai/sdk': 1.19.4
       '@smithy/node-http-handler': 4.14.2
       google-auth-library: 11.3.1
-      hono: 4.13.16
+      hono: 4.13.26
       jks-js: 1.1.7
       natural: 8.2.0(@aws-sdk/credential-providers@3.1189.0)(@opentelemetry/api@1.10.0)(gcp-metadata@9.2.2)(socks@2.8.10)
       node-sql-parser: 5.4.0
