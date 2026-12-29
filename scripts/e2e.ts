@@ -63,7 +63,7 @@ try {
     "--no-fund",
     registryVersion ? `oh-my-promptfoo@${registryVersion}` : join(cwd, packed.filename),
     `promptfoo@${promptfooVersion}`,
-    "@earendil-works/pi-coding-agent@1.5.2",
+    "@earendil-works/pi-coding-agent@1.10.0",
   ]);
   const installedManifest = JSON.parse(
     await readFile(join(cwd, "node_modules/oh-my-promptfoo/package.json"), "utf8"),
@@ -709,7 +709,7 @@ try {
         id: "pi-sdk",
         config: {
           provider: "anthropic",
-          model: "claude-sonnet-4-5",
+          model: "claude-sonnet-4-6",
           apiKey: "pi-local-test",
           baseUrl: piModel.url,
         },

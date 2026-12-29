@@ -68,15 +68,15 @@ Host and worker API roles differ. The host protocol bundles `@opentelemetry/api-
 
 The workspace resolves affected `semver` 7.x dependencies to `7.8.6` for
 [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
-Pi SDK `1.5.2` pins `7.8.5` exactly. This override applies to the workspace,
+Pi SDK `1.10.0` pins `7.8.5` exactly. This override applies to the workspace,
 not to an independently installed optional peer. Check the consumer lockfile
 separately. Remove the override when all parents resolve patched versions.
 
-The optional SDK peers are Copilot `1.0.34` (bundled CLI `1.0.112`) and Pi `1.5.2`. Both Node floors remain below this package’s `22.22.0` floor. Keep public peer pins, runtime checks, installed-consumer fixtures and the parent-scoped security overrides aligned when updating them. Compatibility checks include real Pi requests against a loopback model, real Copilot conversations and packed npm/pnpm consumers.
+The optional SDK peers are Copilot `1.0.34` (bundled CLI `1.0.112`) and Pi `1.10.0`. Both Node floors remain below this package’s `22.22.0` floor. Keep public peer pins, runtime checks, installed-consumer fixtures and the parent-scoped security overrides aligned when updating them. Compatibility checks include real Pi requests against a loopback model, real Copilot conversations and packed npm/pnpm consumers.
 
 An exact-version rejection stops before SDK behavior is exercised. Align the reviewed peer versions, runtime checks and consumer fixtures, then run the real SDK checks before judging whether an API adaptation is needed.
 
-Copilot `1.0.34` declares patched Zod `4.6.7`, and Pi `1.5.2` declares patched Undici `8.12.3`, so their older parent-specific security overrides have been removed. The SDK dependency regressions still exercise those actual resolved implementations.
+Copilot `1.0.34` declares patched Zod `4.6.7`, and Pi `1.10.0` declares patched Undici `8.12.4`, so their older parent-specific security overrides have been removed. The SDK dependency regressions still exercise those actual resolved implementations.
 
 The private development workspace uses stock Promptfoo `0.128.0` and reviewed root overrides while upstream dependency pins or ranges block the fixes. Packed consumer tests cover Promptfoo `0.125.1`, `0.127.0`, and `0.128.0`:
 
