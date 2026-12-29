@@ -17,7 +17,7 @@ import { observedSkillRead, type SkillCall, workspaceSkillDirectories } from "./
 import { ToolInventoryBuilder } from "./tool-inventory.js";
 
 type PiSdk = typeof PiSdkModule;
-const SDK_VERSION = "1.5.2";
+const SDK_VERSION = "1.10.0";
 
 function usesBuiltinTools(config: JsonObject) {
   return config.noTools !== "all" && config.tools === undefined;
@@ -282,7 +282,6 @@ export async function runPi(
         retry: { enabled: false },
         cacheWarming: "off",
         enableAnalytics: false,
-        enableInstallTelemetry: false,
         enableSkillCommands: false,
       }),
     }));

@@ -420,7 +420,7 @@ Both commands report removed/retained entries and allocated bytes and return non
 ## Pi configuration
 
 Install the optional maintained SDK peer with
-`npm install --save-dev @earendil-works/pi-coding-agent@1.5.2`.
+`npm install --save-dev @earendil-works/pi-coding-agent@1.10.0`.
 Select Pi using the same labeled workspace-provider pattern:
 
 ```yaml
@@ -478,7 +478,7 @@ providers:
         id: pi-sdk
         config:
           provider: anthropic
-          model: claude-sonnet-4-5
+          model: claude-sonnet-4-6
           tools: file://./tools.mjs
 ```
 
@@ -516,7 +516,7 @@ resources beyond the staged skill roots and workspace root `AGENTS.md`.
 Prompts are submitted as raw text with prompt-template expansion disabled,
 so eval text cannot dispatch slash commands. Output, cached and uncached token
 usage, request count, cost and tool start/end traces remain available.
-`metadata.pi` identifies SDK `1.5.2`, provider, model and skill support.
+`metadata.pi` identifies SDK `1.10.0`, provider, model and skill support.
 
 For `agentAssert`, choose `grader.id: pi-sdk` with the same model and credential
 fields. The grader enables guarded `read` and `ls` tools, with no skill/context

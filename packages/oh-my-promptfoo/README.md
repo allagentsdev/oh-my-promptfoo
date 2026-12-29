@@ -32,7 +32,7 @@ Development tests use Promptfoo 0.125.1; native grading smoke also covers
 ```sh
 npm install --save-dev --save-exact promptfoo@0.125.1 oh-my-promptfoo
 npm install --save-dev @github/copilot-sdk@1.0.34               # only if you use Copilot
-npm install --save-dev @earendil-works/pi-coding-agent@1.5.2    # only if you use Pi
+npm install --save-dev @earendil-works/pi-coding-agent@1.10.0    # only if you use Pi
 ```
 
 Add a `promptfooconfig.yaml` next to your `skills` folder:

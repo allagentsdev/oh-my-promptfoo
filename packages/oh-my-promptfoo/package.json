@@ -52,7 +52,7 @@
   "peerDependencies": {
     "promptfoo": "*",
     "@github/copilot-sdk": "1.0.34",
-    "@earendil-works/pi-coding-agent": "1.5.2"
+    "@earendil-works/pi-coding-agent": "1.10.0"
   },
   "peerDependenciesMeta": {
     "@github/copilot-sdk": {
