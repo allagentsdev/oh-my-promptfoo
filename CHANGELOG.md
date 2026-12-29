@@ -77,6 +77,18 @@
 - Exercise MCP candidate execution and packed consumers with pinned Git fixtures on all platforms; retain the Linux-specific protected local-source case.
 - Extend native-authoring Copilot examples and packed-consumer coverage with three generated turns, interleaved conversation IDs, JSON/YAML files, simplified/shared fixtures, full-prompt versus input/output replay, embedded/literal JSON, `storeOutputAs`, and transform-before-storage variable use on both public providers. Verify the real SDK/CLI local-fixture matrix on stock Promptfoo `0.122.1`, `0.124.1` and `0.125.1`; distinguish engine/provider/SDK provenance, preserve returned-error workspace retention, and isolate the native renderer's literal-block-tag limitation. Deterministic SDK receipts alone do not claim runtime/model proof.
 
+## [2.0.0](https://github.com/allagentsdev/oh-my-promptfoo/compare/v1.38.0...v2.0.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** require Pi coding-agent SDK 1.10.0 ([#262](https://github.com/allagentsdev/oh-my-promptfoo/issues/262))
+
+### Bug Fixes
+
+* **deps:** patch Hono across the workspace lockfile ([#266](https://github.com/allagentsdev/oh-my-promptfoo/issues/266)) ([aca1d4b](https://github.com/allagentsdev/oh-my-promptfoo/commit/aca1d4ba5bf70726d0ffb1bc84b3a7af8163b9b4))
+* **deps:** require Pi coding-agent SDK 1.10.0 ([#262](https://github.com/allagentsdev/oh-my-promptfoo/issues/262)) ([0f5c1a3](https://github.com/allagentsdev/oh-my-promptfoo/commit/0f5c1a34181eaac7456c9bd390885840d00483fd))
+
 ## [1.38.0](https://github.com/allagentsdev/oh-my-promptfoo/compare/v1.37.0...v1.38.0) (2026-12-19)
 
 
